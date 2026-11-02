@@ -15,7 +15,11 @@
 ## Rules
 - **`main` must always build.** Never push straight to `main`.
 - **Your code goes in your own files** (`voices.c`, `link.c`, …), not in `main.c`. Each ticket says which files.
-- **In CubeMX-generated files** (`main.c`, `stm32l4xx_it.c`, `freertos.c`, …), write only between `/* USER CODE BEGIN ... */` and `/* USER CODE END ... */`. When CubeMX regenerates code, it deletes anything outside those markers.
+- **In CubeMX-generated files** (`main.c`, `stm32l4xx_it.c`, `freertos.c`, …), write only between `/* USER CODE BEGIN ... */` and `/* 
+- **Stuck on a ticket?** Add the `help wanted` label so a teammate can jump in.
+- **Design question?** Open an issue with the `question` label.
+
+USER CODE END ... */`. When CubeMX regenerates code, it deletes anything outside those markers.
 - **Only one person edits a board's `.ioc` file at a time.** Say so in the group chat before you start. Merge conflicts in `.ioc` files are very hard to fix by hand.
 - **`common/` is shared by both boards.** A change there needs review from both the **controller lead** and the **RTOS lead**, because a mismatch breaks the board link.
 - **Measurements go in `docs/measurements/`:** date, setup, result, and scope screenshots. The final report uses them.
