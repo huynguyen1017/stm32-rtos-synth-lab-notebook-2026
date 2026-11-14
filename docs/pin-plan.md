@@ -22,8 +22,8 @@ GitHub Ticket:** T01 — CubeMX Pin Plan for Both Boards
 | PA2 | PC serial TX | USART2_TX |
 | PA3 | PC serial RX | USART2_RX |
 | PA5 | Onboard green LED | GPIO Output |
-| PB9 | Reserved — waveform button | Unused |
-| PA1 | Reserved — tremolo knob | Unused |
+| PB9 | Reserved — no function assigned in revised design | Unused |
+| PA1 | Reserved — no function assigned in revised design | Unused |
 
 Controller Timer Configuration
 
@@ -111,3 +111,40 @@ Synthesizer:
 - Configuration, code generation and build verification pending with the synthesizer lead.
 
 Overall T01 status: Controller setup completed at the software-build level; full ticket acceptance remains pending synthesizer setup and final verification.
+
+7. Revised Project Architecture
+
+The following requirements reflect the updated project plan approved by the professor.
+
+Audio Generation
+- Three simultaneous voices with voice stealing.
+- Sine-wave synthesis only.
+- Audio block size: 48 samples (approximately 1 ms).
+- Three FreeRTOS tasks on the synthesizer: Audio, Link, and Stats.
+- Waveform verification using an oscilloscope.
+
+Controller Operation
+- Eight physical buttons for notes C4 through C5.
+- GPIO external interrupts detect button presses and releases.
+- Button debouncing interval: 5 ms.
+- ADC1 reads the volume potentiometer.
+- Controller sends event-based messages over USART1.
+- Heartbeat messages are transmitted every 100 ms.
+
+PC Monitoring
+- Python-based monitoring.
+- Receives timing statistics instead of full waveform snapshots.
+
+Performance Targets
+- Musical pitch accuracy: within +/- 0.5%.
+- Key-to-sound latency: less than 10 ms.
+
+Removed Features
+- LCD1602 display.
+- Waveform-selection switch.
+- Tremolo control.
+- Sustain switch.
+- Four-waveform selection.
+
+Note: These are the revised design requirements.
+Software implementation and physical verification are tracked separately.
