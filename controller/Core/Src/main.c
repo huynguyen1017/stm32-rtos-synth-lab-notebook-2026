@@ -23,6 +23,7 @@
 /* USER CODE BEGIN Includes */
 #include "buttons.h"
 #include "outbox.h"
+#include "knob.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -106,6 +107,7 @@ int main(void)
   /* USER CODE BEGIN 2 */
   Outbox_Init();
   Buttons_Init();
+  Knob_Init();
 
   if (HAL_TIM_Base_Start_IT(&htim6) != HAL_OK)
   {

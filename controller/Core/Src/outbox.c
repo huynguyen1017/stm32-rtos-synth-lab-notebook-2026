@@ -38,6 +38,7 @@ uint8_t Outbox_PushFromISR(uint8_t button_index,
 
     event_buffer[write_index].button_index = button_index;
     event_buffer[write_index].event_type = event_type;
+    event_buffer[write_index].value = 0U;
 
     write_index++;
     if (write_index >= OUTBOX_CAPACITY)
@@ -81,3 +82,28 @@ uint8_t Outbox_Pop(OutboxEvent *event)
 
     return 1U;
 }
+
+uint8_t Outbox_PushVolumeFromISR(uint8_t volume)
+{
+    if (event_count >= OUTBOX_CAPACITY)
+    {
+        g_outbox_dropped_events++;
+        return 0U;
+    }
+
+    event_buffer[write_index].button_index = 0U;
+    event_buffer[write_index].event_type = VOLUME_EVENT;
+    event_buffer[write_index].value = volume;
+
+    write_index++;
+
+    if (write_index >= OUTBOX_CAPACITY)
+    {
+        write_index = 0U;
+    }
+
+    event_count++;
+
+    return 1U;
+}
+
