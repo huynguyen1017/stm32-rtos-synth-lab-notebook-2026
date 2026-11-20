@@ -100,6 +100,11 @@ void Link_TrySend(void)
             value = pending_event.value;
             break;
 
+        case HEARTBEAT_EVENT:
+            type = PROTOCOL_HEARTBEAT;
+            value = 0U;
+            break;
+
         default:
             g_link_unknown_events++;
             pending_valid = 0U;

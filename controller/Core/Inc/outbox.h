@@ -4,13 +4,16 @@
 
 #include <stdint.h>
 
+/* Maximum number of queued events */
 #define OUTBOX_CAPACITY 16U
 
-#define NOTE_OFF 0U
-#define NOTE_ON  1U
-#define VOLUME_EVENT 2U
+/* Internal event types */
+#define NOTE_OFF        0U
+#define NOTE_ON         1U
+#define VOLUME_EVENT    2U
+#define HEARTBEAT_EVENT 3U
 
-/* One confirmed piano button event */
+/* Outgoing controller event */
 typedef struct
 {
     uint8_t button_index;
@@ -18,18 +21,21 @@ typedef struct
     uint8_t value;
 } OutboxEvent;
 
-/* Number of events dropped if the queue becomes full */
+/* Debugging counter */
 extern volatile uint32_t g_outbox_dropped_events;
 
 /* Initialize the event queue */
 void Outbox_Init(void);
 
-/* Add an event from the timer interrupt */
-uint8_t Outbox_PushFromISR(uint8_t button_index,
-                           uint8_t event_type);
+/* Add a note or heartbeat event */
+uint8_t Outbox_PushFromISR(
+    uint8_t button_index,
+    uint8_t event_type);
+
+/* Add a volume event */
 uint8_t Outbox_PushVolumeFromISR(uint8_t volume);
 
-/* Retrieve the next event for transmission */
+/* Retrieve the next event */
 uint8_t Outbox_Pop(OutboxEvent *event);
 
 #endif /* OUTBOX_H_ */
