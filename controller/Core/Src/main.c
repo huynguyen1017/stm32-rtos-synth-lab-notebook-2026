@@ -111,6 +111,15 @@ int main(void)
   Knob_Init();
   Link_Init();
 
+  /* Enter flood mode if C4 (PB0) and C5 (PB8)
+     are both held down during startup. */
+  if ((HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_0) == GPIO_PIN_RESET) &&
+      (HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_8) == GPIO_PIN_RESET))
+  {
+      Link_SetFloodMode(1U);
+  }
+
+  /* Start the 1 ms timer */
   if (HAL_TIM_Base_Start_IT(&htim6) != HAL_OK)
   {
       Error_Handler();
@@ -122,6 +131,13 @@ int main(void)
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
+
+  /* Keep the onboard LED on during flood mode */
+  if (g_link_flood_mode != 0U)
+  {
+      BSP_LED_On(LED_GREEN);
+  }
+
   while (1)
   {
 

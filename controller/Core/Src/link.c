@@ -4,7 +4,7 @@
 #include "outbox.h"
 #include "protocol.h"
 
-/* Set to 1 for PC monitoring, 0 for normal operation */
+/* Enable PC monitoring during normal operation */
 #define MIRROR_TO_PC 1U
 
 /* UART handles initialized in main.c */
@@ -14,10 +14,17 @@ extern UART_HandleTypeDef huart1;
 extern UART_HandleTypeDef huart2;
 #endif
 
-/* Debugging counters */
+/* Current smoothed volume from knob.c */
+extern volatile uint8_t g_volume_smoothed;
+
+/* UART debugging counters */
 volatile uint32_t g_link_tx_count = 0U;
 volatile uint32_t g_link_tx_start_errors = 0U;
 volatile uint32_t g_link_unknown_events = 0U;
+
+/* Flood-test status and counters */
+volatile uint8_t g_link_flood_mode = 0U;
+volatile uint32_t g_link_flood_tx_count = 0U;
 
 #if MIRROR_TO_PC
 volatile uint32_t g_link_pc_mirror_count = 0U;
@@ -27,20 +34,26 @@ volatile uint32_t g_link_pc_mirror_errors = 0U;
 /* UART transmission state */
 static uint8_t tx_buffer[PROTOCOL_MESSAGE_SIZE];
 static volatile uint8_t tx_busy = 0U;
+static volatile uint8_t tx_is_filler = 0U;
 
 #if MIRROR_TO_PC
 static uint8_t pc_buffer[PROTOCOL_MESSAGE_SIZE];
 static volatile uint8_t pc_busy = 0U;
 #endif
 
-/* Preserve an event if transmission cannot start */
+/* Preserve real events if transmission cannot start */
 static OutboxEvent pending_event;
 static uint8_t pending_valid = 0U;
 
+/* Initialize UART communication */
 void Link_Init(void)
 {
     tx_busy = 0U;
+    tx_is_filler = 0U;
     pending_valid = 0U;
+
+    g_link_flood_mode = 0U;
+    g_link_flood_tx_count = 0U;
 
     g_link_tx_count = 0U;
     g_link_tx_start_errors = 0U;
@@ -53,110 +66,169 @@ void Link_Init(void)
 #endif
 }
 
-/* Start transmitting when UART is available */
+/* Enable or disable flood-test mode */
+void Link_SetFloodMode(uint8_t enabled)
+{
+    g_link_flood_mode = (enabled != 0U) ? 1U : 0U;
+}
+
+/* Send the next UART message without blocking */
 void Link_TrySend(void)
 {
     uint8_t type;
     uint8_t value;
+    uint8_t is_filler = 0U;
 
+    /* USART1 is currently transmitting */
     if (tx_busy != 0U)
     {
         return;
     }
 
 #if MIRROR_TO_PC
-    if (pc_busy != 0U)
+    /*
+     * Normal mode waits for PC mirroring.
+     * Flood mode must not be slowed down by USART2.
+     */
+    if ((g_link_flood_mode == 0U) &&
+        (pc_busy != 0U))
     {
         return;
     }
 #endif
 
-    /* Retrieve the next queued event */
+    /*
+     * Real events always take priority.
+     * Send filler messages only when the outbox is empty.
+     */
     if (pending_valid == 0U)
     {
-        if (Outbox_Pop(&pending_event) == 0U)
+        if (Outbox_Pop(&pending_event) != 0U)
+        {
+            pending_valid = 1U;
+        }
+        else if (g_link_flood_mode != 0U)
+        {
+            is_filler = 1U;
+        }
+        else
         {
             return;
         }
-
-        pending_valid = 1U;
     }
 
-    /* Convert event to protocol type and value */
-    switch (pending_event.event_type)
+    if (is_filler != 0U)
     {
-        case NOTE_ON:
-            type = PROTOCOL_NOTE_ON;
-            value = pending_event.button_index;
-            break;
+        /*
+         * Flood the link with the current volume.
+         * This does not change the actual volume.
+         */
+        type = PROTOCOL_VOLUME;
+        value = g_volume_smoothed;
+    }
+    else
+    {
+        /* Convert a real event into its protocol message */
+        switch (pending_event.event_type)
+        {
+            case NOTE_ON:
+                type = PROTOCOL_NOTE_ON;
+                value = pending_event.button_index;
+                break;
 
-        case NOTE_OFF:
-            type = PROTOCOL_NOTE_OFF;
-            value = pending_event.button_index;
-            break;
+            case NOTE_OFF:
+                type = PROTOCOL_NOTE_OFF;
+                value = pending_event.button_index;
+                break;
 
-        case VOLUME_EVENT:
-            type = PROTOCOL_VOLUME;
-            value = pending_event.value;
-            break;
+            case VOLUME_EVENT:
+                type = PROTOCOL_VOLUME;
+                value = pending_event.value;
+                break;
 
-        case HEARTBEAT_EVENT:
-            type = PROTOCOL_HEARTBEAT;
-            value = 0U;
-            break;
+            case HEARTBEAT_EVENT:
+                type = PROTOCOL_HEARTBEAT;
+                value = 0U;
+                break;
 
-        default:
-            g_link_unknown_events++;
-            pending_valid = 0U;
-            return;
+            default:
+                g_link_unknown_events++;
+                pending_valid = 0U;
+                return;
+        }
     }
 
-    /* Build the four-byte message */
+    /* Build the standard four-byte UART message */
     Protocol_BuildMessage(type, value, tx_buffer);
 
-    /* Send through USART1 to the synthesizer */
+    /* Start USART1 transmission */
     tx_busy = 1U;
+    tx_is_filler = is_filler;
 
     if (HAL_UART_Transmit_IT(&huart1,
                              tx_buffer,
                              PROTOCOL_MESSAGE_SIZE) != HAL_OK)
     {
         tx_busy = 0U;
+        tx_is_filler = 0U;
         g_link_tx_start_errors++;
+
+        /* Real events remain pending for retry */
         return;
     }
 
-    pending_valid = 0U;
-
-#if MIRROR_TO_PC
-    /* Copy the same message for PC monitoring */
-    for (uint8_t i = 0U; i < PROTOCOL_MESSAGE_SIZE; i++)
+    /* A real event has now been handed to USART1 */
+    if (is_filler == 0U)
     {
-        pc_buffer[i] = tx_buffer[i];
+        pending_valid = 0U;
     }
 
-    /* Send through USART2 to the laptop */
-    pc_busy = 1U;
-
-    if (HAL_UART_Transmit_IT(&huart2,
-                             pc_buffer,
-                             PROTOCOL_MESSAGE_SIZE) != HAL_OK)
+#if MIRROR_TO_PC
+    /*
+     * Mirror messages only during normal operation.
+     * Mirroring every flood message would limit throughput.
+     */
+    if (g_link_flood_mode == 0U)
     {
-        pc_busy = 0U;
-        g_link_pc_mirror_errors++;
+        for (uint8_t i = 0U;
+             i < PROTOCOL_MESSAGE_SIZE;
+             i++)
+        {
+            pc_buffer[i] = tx_buffer[i];
+        }
+
+        pc_busy = 1U;
+
+        if (HAL_UART_Transmit_IT(&huart2,
+                                 pc_buffer,
+                                 PROTOCOL_MESSAGE_SIZE) != HAL_OK)
+        {
+            pc_busy = 0U;
+            g_link_pc_mirror_errors++;
+        }
     }
 #endif
 }
 
-/* Called when UART transmission is complete */
+/* Called when a UART transmission finishes */
 void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart)
 {
     if (huart->Instance == USART1)
     {
         g_link_tx_count++;
+
+        if (tx_is_filler != 0U)
+        {
+            g_link_flood_tx_count++;
+        }
+
+        tx_is_filler = 0U;
         tx_busy = 0U;
 
-        /* Continue sending queued controller events */
+        /*
+         * Immediately start the next message.
+         * In flood mode, this keeps USART1 busy.
+         */
         Link_TrySend();
     }
 
@@ -165,8 +237,6 @@ void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart)
     {
         g_link_pc_mirror_count++;
         pc_busy = 0U;
-
-        /* TIM6 will schedule the next queued event */
     }
 #endif
 }
