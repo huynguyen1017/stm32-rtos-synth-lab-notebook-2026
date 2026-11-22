@@ -1,0 +1,30 @@
+
+name: C8 UART Decoder Tests
+
+on:
+  push:
+    branches:
+      - t26-synth-decode
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test-decoder:
+    name: Build and Test UART Decoder
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile decoder tests
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic \
+            -Icommon \
+            -Isynth/Core/Inc \
+            synth/Core/Src/link_rx.c \
+            synth/tests/link_rx_test.c \
+            -o link_rx_test
+
+      - name: Run decoder tests
+        run: ./link_rx_test
