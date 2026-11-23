@@ -1,0 +1,29 @@
+
+name: C9 Link Loss and Recovery Tests
+
+on:
+  push:
+    branches:
+      - t27-link-loss
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test-link-loss:
+    name: Build and Test Link Loss
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile link-loss tests
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic \
+            -Isynth/Core/Inc \
+            synth/Core/Src/link_loss.c \
+            synth/tests/link_loss_test.c \
+            -o link_loss_test
+
+      - name: Run link-loss tests
+        run: ./link_loss_test
