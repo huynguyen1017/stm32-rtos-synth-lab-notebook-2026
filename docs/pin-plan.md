@@ -107,10 +107,14 @@ Controller:
 - Physical button and potentiometer testing pending.
 
 Synthesizer:
-- Pin assignments documented from T01.
-- Configuration, code generation and build verification pending with the synthesizer lead.
+- CubeMX project created in synth/ (NUCLEO-L476RG).
+- PA4 (DAC1_OUT1, external pin only), PA9/PA10 (USART1), PA2/PA3 (USART2), PA8 (SCOPE_BATCH) and PB10 (SCOPE_IRQ) outputs, PC13 (B1) EXTI on both edges, and PA5 LED configured.
+- PA13, PA14 and PB3 left as debug pins.
+- Shared include path ${ProjDirPath}/../common added.
+- Generated firmware builds with 0 errors and 0 warnings (build only; not flashed or tested on hardware).
+- TIM6 (DAC trigger) is set up in T02 and TIM7 (HAL timebase) in T11; neither is configured yet.
 
-Overall T01 status: Controller setup completed at the software-build level; full ticket acceptance remains pending synthesizer setup and final verification.
+Overall T01 status: both boards are set up at the software-build level. Hardware testing of the pin plan is pending.
 
 7. Revised Project Architecture
 
