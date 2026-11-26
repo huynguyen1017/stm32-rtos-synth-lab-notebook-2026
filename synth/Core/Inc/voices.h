@@ -5,24 +5,28 @@
 
 #define VOICE_COUNT  3U
 
+/* Rule: call these functions only from the same place that calls
+   voices_render() (now the DMA callbacks, later AudioTask), never from
+   another interrupt or task. */
+
 /* Call once at startup. */
 void voices_init(void);
 
-/* Start note `key` (0-7).
-   - a voice already playing this key restarts
+/* Start note `key` (0-7) with a 5 ms fade-in.
+   - a voice already playing this key fades in again from its current level
    - else a free voice is used
-   - else the oldest voice is stolen: it fades out over one batch,
-     then the new note starts in the next batch. */
+   - else a voice is stolen (one already fading out first, else the oldest):
+     it fades out over 1 ms, then the new note starts. */
 void voices_note_on(uint8_t key);
 
-/* Stop the voice playing `key`. If no voice has this key (for example it
-   was stolen), nothing happens. */
+/* Fade out the voice playing `key` over 50 ms. If no voice has this key
+   (for example it was stolen), nothing happens. */
 void voices_note_off(uint8_t key);
 
-/* Stop every voice at once. */
+/* Fade out every voice over 50 ms. */
 void voices_all_off(void);
 
-/* Make `count` DAC samples (one batch) into `out`.
+/* Make `count` DAC samples into `out`.
    Output = 2048 + sum of the 3 voices, clamped to 0..4095. */
 void voices_render(uint16_t *out, uint32_t count);
 

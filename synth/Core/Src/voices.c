@@ -1,21 +1,24 @@
 #include "voices.h"
 #include "sine.h"
 #include "notes.h"
+#include "envelope.h"
 
 typedef enum {
     VOICE_FREE = 0,
-    VOICE_PLAYING,
-    VOICE_STEALING      /* fading out; the new note starts in the next batch */
+    VOICE_PLAYING,      /* envelope runs attack -> hold -> release */
+    VOICE_STEALING      /* 1 ms fade-out, then the new note starts */
 } voice_state_t;
 
 typedef struct {
     voice_state_t state;
-    uint8_t  key;           /* note 0-7 this voice belongs to (the NEW key while stealing) */
-    uint8_t  cancel_start;  /* STEALING only: 1 = new note was released, go free after the fade */
+    uint8_t  key;        /* note 0-7 this voice belongs to (the NEW key while stealing) */
+    uint8_t  pending;    /* STEALING only: 1 = start the new note after the fade,
+                            0 = new note was released already, just go free */
     uint32_t phase;
-    uint32_t step;          /* step being played right now */
-    uint32_t next_step;     /* STEALING only: step to start after the fade */
-    uint32_t age;           /* bigger = newer */
+    uint32_t step;       /* step being played right now */
+    uint32_t next_step;  /* STEALING only: step to start after the fade */
+    uint32_t age;        /* bigger = newer */
+    envelope_t env;
 } voice_t;
 
 static voice_t voices[VOICE_COUNT];
@@ -28,16 +31,52 @@ static int32_t voice_sample(voice_t *v)
     return (int32_t)sine_next(&v->phase, v->step) / 3;
 }
 
+/* Index of the voice that owns `key`, or -1 if none. */
+static int32_t find_voice(uint8_t key)
+{
+    for (uint32_t i = 0; i < VOICE_COUNT; i++) {
+        if (voices[i].state != VOICE_FREE && voices[i].key == key) {
+            return (int32_t)i;
+        }
+    }
+    return -1;
+}
+
+/* Voice to steal: the oldest one already fading out; if none, the oldest. */
+static uint32_t pick_victim(void)
+{
+    int32_t best = -1;
+    for (uint32_t i = 0; i < VOICE_COUNT; i++) {
+        if (voices[i].env.state == ENV_RELEASE &&
+            (best < 0 || voices[i].age < voices[best].age)) {
+            best = (int32_t)i;
+        }
+    }
+    if (best >= 0) {
+        return (uint32_t)best;
+    }
+    uint32_t oldest = 0;
+    for (uint32_t i = 1; i < VOICE_COUNT; i++) {
+        if (voices[i].age < voices[oldest].age) {
+            oldest = i;
+        }
+    }
+    return oldest;
+}
+
 void voices_init(void)
 {
     for (uint32_t i = 0; i < VOICE_COUNT; i++) {
         voices[i].state = VOICE_FREE;
         voices[i].key = 0;
-        voices[i].cancel_start = 0;
+        voices[i].pending = 0;
         voices[i].phase = 0;
         voices[i].step = 0;
         voices[i].next_step = 0;
         voices[i].age = 0;
+        voices[i].env.state = ENV_OFF;
+        voices[i].env.level = 0.0f;
+        voices[i].env.rate = 0.0f;
     }
     age_counter = 0;
 }
@@ -48,65 +87,65 @@ void voices_note_on(uint8_t key)
         return;
     }
 
-    /* 1. A voice already has this key. */
-    for (uint32_t i = 0; i < VOICE_COUNT; i++) {
-        if (voices[i].state != VOICE_FREE && voices[i].key == key) {
-            if (voices[i].state == VOICE_STEALING) {
-                voices[i].cancel_start = 0;     /* the new note is wanted again */
-            } else {
-                voices[i].phase = 0;            /* restart */
-                voices[i].age = ++age_counter;
-            }
-            return;
+    /* 1. A voice already has this key: fade in again from its current level.
+          The phase is kept, so the wave doesn't jump (no click). */
+    int32_t v = find_voice(key);
+    if (v >= 0) {
+        if (voices[v].state == VOICE_STEALING) {
+            voices[v].pending = 1;              /* new note is wanted again */
+        } else {
+            env_attack(&voices[v].env);
+            voices[v].age = ++age_counter;
         }
+        return;
     }
 
-    /* 2. A free voice. */
+    /* 2. A free voice: start from silence. */
     for (uint32_t i = 0; i < VOICE_COUNT; i++) {
         if (voices[i].state == VOICE_FREE) {
             voices[i].state = VOICE_PLAYING;
             voices[i].key = key;
-            voices[i].cancel_start = 0;
+            voices[i].pending = 0;
             voices[i].phase = 0;
             voices[i].step = note_step[key];
+            voices[i].env.level = 0.0f;
+            env_attack(&voices[i].env);
             voices[i].age = ++age_counter;
             return;
         }
     }
 
-    /* 3. Steal the oldest voice. */
-    uint32_t oldest = 0;
-    for (uint32_t i = 1; i < VOICE_COUNT; i++) {
-        if (voices[i].age < voices[oldest].age) {
-            oldest = i;
-        }
-    }
-    voices[oldest].state = VOICE_STEALING;      /* keeps playing its old pitch, fading out */
-    voices[oldest].key = key;                   /* a late NoteOff for the old key now matches nothing */
-    voices[oldest].cancel_start = 0;
-    voices[oldest].next_step = note_step[key];
-    voices[oldest].age = ++age_counter;
+    /* 3. Steal: old note fades out over 1 ms, then the new note starts. */
+    uint32_t s = pick_victim();
+    voices[s].state = VOICE_STEALING;
+    voices[s].key = key;                /* a late NoteOff for the old key now matches nothing */
+    voices[s].pending = 1;
+    voices[s].next_step = note_step[key];
+    env_release(&voices[s].env, ENV_STEAL_SAMPLES);
+    voices[s].age = ++age_counter;
 }
 
 void voices_note_off(uint8_t key)
 {
-    for (uint32_t i = 0; i < VOICE_COUNT; i++) {
-        if (voices[i].state != VOICE_FREE && voices[i].key == key) {
-            if (voices[i].state == VOICE_PLAYING) {
-                voices[i].state = VOICE_FREE;   /* T08 will add the 50 ms release */
-            } else {
-                voices[i].cancel_start = 1;     /* new note released before it started */
-            }
-            return;
-        }
+    int32_t v = find_voice(key);
+    if (v < 0) {
+        return;                         /* no voice has this key (e.g. stolen): ignore */
     }
-    /* No voice has this key (for example it was stolen): ignore. */
+    if (voices[v].state == VOICE_PLAYING) {
+        env_release(&voices[v].env, ENV_RELEASE_SAMPLES);
+    } else {
+        voices[v].pending = 0;          /* new note released before it started */
+    }
 }
 
 void voices_all_off(void)
 {
     for (uint32_t i = 0; i < VOICE_COUNT; i++) {
-        voices[i].state = VOICE_FREE;
+        if (voices[i].state == VOICE_PLAYING) {
+            env_release(&voices[i].env, ENV_RELEASE_SAMPLES);
+        } else if (voices[i].state == VOICE_STEALING) {
+            voices[i].pending = 0;
+        }
     }
 }
 
@@ -116,15 +155,26 @@ void voices_render(uint16_t *out, uint32_t count)
         int32_t sum = 2048;
 
         for (uint32_t i = 0; i < VOICE_COUNT; i++) {
-            if (voices[i].state == VOICE_FREE) {
+            voice_t *v = &voices[i];
+            if (v->state == VOICE_FREE) {
                 continue;
             }
-            int32_t s = voice_sample(&voices[i]);
-            if (voices[i].state == VOICE_STEALING) {
-                /* Fade from full to about 0 across the batch. */
-                s = (s * (int32_t)(count - n)) / (int32_t)count;
+
+            float level = env_next(&v->env);
+            sum += (int32_t)((float)voice_sample(v) * level);
+
+            /* Fade-out finished: free the voice, or start the stolen-for note. */
+            if (v->env.state == ENV_OFF) {
+                if (v->state == VOICE_STEALING && v->pending) {
+                    v->state = VOICE_PLAYING;
+                    v->phase = 0;
+                    v->step = v->next_step;
+                    v->env.level = 0.0f;
+                    env_attack(&v->env);
+                } else {
+                    v->state = VOICE_FREE;
+                }
             }
-            sum += s;
         }
 
         /* Safety clamp (3 voices should never reach it). */
@@ -134,18 +184,5 @@ void voices_render(uint16_t *out, uint32_t count)
             sum = 4095;
         }
         out[n] = (uint16_t)sum;
-    }
-
-    /* End of batch: finish any steals. */
-    for (uint32_t i = 0; i < VOICE_COUNT; i++) {
-        if (voices[i].state == VOICE_STEALING) {
-            if (voices[i].cancel_start) {
-                voices[i].state = VOICE_FREE;
-            } else {
-                voices[i].state = VOICE_PLAYING;
-                voices[i].phase = 0;
-                voices[i].step = voices[i].next_step;
-            }
-        }
     }
 }
