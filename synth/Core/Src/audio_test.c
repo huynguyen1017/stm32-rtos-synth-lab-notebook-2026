@@ -63,10 +63,37 @@ static void test_envelope(void)
     if (test_blocks == 0U || test_blocks == 320U) {
         voices_note_on(5);
     } else if (test_blocks == 300U || test_blocks == 600U) {
-       voices_note_off(5);
+        voices_note_off(5);
     }
     if (++test_blocks >= 1000U) {
         test_blocks = 0;
+    }
+}
+
+/* 5: volume on A4 held, 3,000 blocks (about 3 s) per stage.
+   0: volume 255   -> one note swings about 1366..2730
+   1: volume 128   -> about 1706..2390
+   2: volume 0     -> flat 2048
+   3: sweep 0 -> 255, +1 every 10 blocks (about 2.6 s), then stays at 255 */
+static void test_volume(void)
+{
+    if (test_stage == 0U && test_blocks == 0U) {
+        voices_note_on(5);
+    }
+    if (test_blocks == 0U) {
+        switch (test_stage) {
+        case 0: voices_set_volume(255); break;
+        case 1: voices_set_volume(128); break;
+        case 2: voices_set_volume(0);   break;
+        default: break;
+        }
+    }
+    if (test_stage == 3U && (test_blocks % 10U) == 0U && test_blocks <= 2550U) {
+        voices_set_volume((uint8_t)(test_blocks / 10U));
+    }
+    if (++test_blocks >= 3000U) {
+        test_blocks = 0;
+        test_stage = (test_stage + 1U) % 4U;
     }
 }
 
@@ -76,6 +103,7 @@ void audio_test_tick(void)
     case 1:  test_a4();       break;
     case 2:  test_notes();    break;
     case 3:  test_voices();   break;
-    default: test_envelope(); break;
+    case 4:  test_envelope(); break;
+    default: test_volume();   break;
     }
 }
