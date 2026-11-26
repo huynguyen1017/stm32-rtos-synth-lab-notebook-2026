@@ -24,6 +24,10 @@ typedef struct {
 static voice_t voices[VOICE_COUNT];
 static uint32_t age_counter;
 
+/* Volume as a fraction 0.0-1.0. volume_now glides to volume_target over one batch. */
+static float volume_target;
+static float volume_now;
+
 /* One sample from one voice, about +/-682 (a third of the DAC range).
    Kept separate so another sound generator (Karplus-Strong) can replace it. */
 static int32_t voice_sample(voice_t *v)
@@ -79,6 +83,8 @@ void voices_init(void)
         voices[i].env.rate = 0.0f;
     }
     age_counter = 0;
+    volume_target = (float)VOLUME_DEFAULT / 255.0f;
+    volume_now = volume_target;
 }
 
 void voices_note_on(uint8_t key)
@@ -149,10 +155,18 @@ void voices_all_off(void)
     }
 }
 
+void voices_set_volume(uint8_t volume)
+{
+    volume_target = (float)volume / 255.0f;
+}
+
 void voices_render(uint16_t *out, uint32_t count)
 {
+    /* Glide: move the volume from where it is now to the target across this batch. */
+    float volume_step = (volume_target - volume_now) / (float)count;
+
     for (uint32_t n = 0; n < count; n++) {
-        int32_t sum = 2048;
+        int32_t mix = 0;
 
         for (uint32_t i = 0; i < VOICE_COUNT; i++) {
             voice_t *v = &voices[i];
@@ -161,7 +175,7 @@ void voices_render(uint16_t *out, uint32_t count)
             }
 
             float level = env_next(&v->env);
-            sum += (int32_t)((float)voice_sample(v) * level);
+            mix += (int32_t)((float)voice_sample(v) * level);
 
             /* Fade-out finished: free the voice, or start the stolen-for note. */
             if (v->env.state == ENV_OFF) {
@@ -177,6 +191,10 @@ void voices_render(uint16_t *out, uint32_t count)
             }
         }
 
+        /* Volume scales only the moving part, so the center stays at 2048. */
+        volume_now += volume_step;
+        int32_t sum = 2048 + (int32_t)((float)mix * volume_now);
+
         /* Safety clamp (3 voices should never reach it). */
         if (sum < 0) {
             sum = 0;
@@ -185,4 +203,6 @@ void voices_render(uint16_t *out, uint32_t count)
         }
         out[n] = (uint16_t)sum;
     }
+
+    volume_now = volume_target;   /* land exactly on the target (no rounding drift) */
 }

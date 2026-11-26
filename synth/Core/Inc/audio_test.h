@@ -7,8 +7,10 @@
    3 = chord, re-press, steal, late NoteOff,
        cancelled steal, all off (4 s per stage)           (T07)
    4 = envelope: A4 on 300 ms, off, re-press during
-       the fade-out, off (1 s cycle)                      (T08) */
-#define AUDIO_TEST_MODE  4
+       the fade-out, off (1 s cycle)                      (T08)
+   5 = volume on A4: 255, 128, 0, then a slow sweep
+       0 -> 255 (3 s per stage)                           (T09) */
+#define AUDIO_TEST_MODE  5
 
 /* Call once per 48-sample batch, before voices_render(). */
 void audio_test_tick(void);
