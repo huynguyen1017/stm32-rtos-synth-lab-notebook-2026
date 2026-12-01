@@ -1,0 +1,32 @@
+name: RTOS Verification Tests
+
+on:
+  push:
+    branches:
+      - t14-link-audio-queue
+      - t15-dwt-render-time
+      - t16-underrun-counter
+      - t17-cpu-load
+      - t18-irq-overhead
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test-rtos:
+    name: Build and Run RTOS Verification Suite
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile RTOS verification tests
+        run: |
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic \
+            -Icommon \
+            -Isynth/Core/Inc \
+            synth/tests/rtos_test.c \
+            -o rtos_test
+
+      - name: Run RTOS verification tests
+        run: ./rtos_test
