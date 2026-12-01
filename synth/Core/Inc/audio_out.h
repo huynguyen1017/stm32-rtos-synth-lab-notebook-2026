@@ -10,6 +10,10 @@
    0 = first half [0..47], 1 = second half [48..95]. */
 extern volatile uint32_t audio_active_half;
 
+/* T16 underrun-detection flags shared between DMA ISR and AudioTask. */
+extern volatile uint8_t audio_busy;
+extern volatile uint8_t audio_pending;
+
 /* Initialize sine/voices, prefill both halves, and start DAC1 + DMA1 + TIM6.
    Call from AudioTask after the FreeRTOS scheduler has started. */
 void audio_out_start(void);
