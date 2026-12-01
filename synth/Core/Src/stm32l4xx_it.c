@@ -41,7 +41,10 @@
 
 /* Private variables ---------------------------------------------------------*/
 /* USER CODE BEGIN PV */
-
+/* T18: select which ISR drives SCOPE_IRQ (PB10 / D6) via direct BSRR writes:
+   0 = DMA1_Channel3_IRQHandler (DAC half/full, default)
+   1 = USART1_IRQHandler (board link RX) */
+volatile uint8_t irq_scope_source = 0U;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -168,11 +171,15 @@ void DebugMon_Handler(void)
 void DMA1_Channel3_IRQHandler(void)
 {
   /* USER CODE BEGIN DMA1_Channel3_IRQn 0 */
-
+  if (irq_scope_source == 0U) {
+    SCOPE_IRQ_GPIO_Port->BSRR = SCOPE_IRQ_Pin;
+  }
   /* USER CODE END DMA1_Channel3_IRQn 0 */
   HAL_DMA_IRQHandler(&hdma_dac_ch1);
   /* USER CODE BEGIN DMA1_Channel3_IRQn 1 */
-
+  if (irq_scope_source == 0U) {
+    SCOPE_IRQ_GPIO_Port->BSRR = ((uint32_t)SCOPE_IRQ_Pin << 16U);
+  }
   /* USER CODE END DMA1_Channel3_IRQn 1 */
 }
 
@@ -196,11 +203,15 @@ void DMA1_Channel7_IRQHandler(void)
 void USART1_IRQHandler(void)
 {
   /* USER CODE BEGIN USART1_IRQn 0 */
-
+  if (irq_scope_source == 1U) {
+    SCOPE_IRQ_GPIO_Port->BSRR = SCOPE_IRQ_Pin;
+  }
   /* USER CODE END USART1_IRQn 0 */
   HAL_UART_IRQHandler(&huart1);
   /* USER CODE BEGIN USART1_IRQn 1 */
-
+  if (irq_scope_source == 1U) {
+    SCOPE_IRQ_GPIO_Port->BSRR = ((uint32_t)SCOPE_IRQ_Pin << 16U);
+  }
   /* USER CODE END USART1_IRQn 1 */
 }
 
