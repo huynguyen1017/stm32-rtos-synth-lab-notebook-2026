@@ -19,6 +19,8 @@ typedef struct {
     uint32_t render_avg_cycles;
     uint32_t render_batch_count;
     uint32_t underrun_count;
+    uint16_t cpu_load_tenths;   /* 0..1000 (e.g. 237 = 23.7%, matches T29 packet) */
+    float    cpu_load_percent;  /* 0.0..100.0 for Live Expressions readability */
 } timing_stats_t;
 
 extern volatile timing_stats_t g_timing_stats;
@@ -32,6 +34,9 @@ extern volatile uint8_t timing_fault_inject_enable;
 
 /* Optional T16 fault injection: call in AudioTask before clearing audio_busy. */
 void timing_maybe_inject_fault(void);
+
+/* T17: call every 100 ms from StatsTask to update cpu_load_tenths & cpu_load_percent. */
+void timing_update_cpu_load(void);
 
 /* Enable Cortex-M4 DWT->CYCCNT once at startup (before scheduler starts). */
 void timing_dwt_init(void);

@@ -53,7 +53,21 @@
 /* USER CODE END FunctionPrototypes */
 
 /* Hook prototypes */
+void configureTimerForRunTimeStats(void);
+unsigned long getRunTimeCounterValue(void);
 void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName);
+
+/* USER CODE BEGIN 1 */
+__weak void configureTimerForRunTimeStats(void)
+{
+   /* DWT->CYCCNT is already enabled once at startup by timing_dwt_init(). */
+}
+
+__weak unsigned long getRunTimeCounterValue(void)
+{
+   return (unsigned long)DWT->CYCCNT;
+}
+/* USER CODE END 1 */
 
 /* USER CODE BEGIN 4 */
 void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName)
