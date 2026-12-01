@@ -1,5 +1,8 @@
 #include "tasks.h"
 #include "main.h"
+#include "audio_out.h"
+#include "audio_test.h"
+#include "voices.h"
 #include "FreeRTOS.h"
 #include "task.h"
 
@@ -9,15 +12,21 @@ volatile uint32_t task_stack_hwm_stats = 0;
 
 void tasks_audio_entry(void)
 {
-    /* T11 stub: audio still runs inside the DMA callback until T13. */
+    /* Start DAC + DMA now that AudioTaskHandle and the scheduler are active. */
+    audio_out_start();
+
     for (;;) {
         (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+
+        uint32_t half = audio_active_half;
+        audio_test_tick();
+        voices_render(audio_out_half_ptr(half), AUDIO_BLOCK_SAMPLES);
     }
 }
 
 void tasks_link_entry(void)
 {
-    /* T11 stub: event queue and test sequence are connected in T14. */
+    /* T13 stub: event queue and test sequence are connected in T14. */
     for (;;) {
         (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
     }
