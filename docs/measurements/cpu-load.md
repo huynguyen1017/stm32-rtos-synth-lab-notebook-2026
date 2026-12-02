@@ -1,22 +1,23 @@
-# T17 — CPU Load Measurement (FreeRTOS Idle Run-Time Stats)
+# T17 - CPU load
 
-## Setup
-- **FreeRTOS Config:** `configGENERATE_RUN_TIME_STATS = 1`, `INCLUDE_xTaskGetIdleTaskHandle = 1`
-- **Run-time clock:** `DWT->CYCCNT` (80 MHz, wrap-safe unsigned subtraction) via `getRunTimeCounterValue()` in `synth/Core/Src/freertos.c`
-- **Sampling period:** Every `100 ms` in `StatsTask` (`timing_update_cpu_load()`)
-- **Formula:** `CPU load (%) = 100 × (1 − Δidle_cycles / Δtotal_cycles)`
-- **Target:** `< 50%` during 3-note chord + voice stealing
+**Tested:** 2026-12-01, late evening, at home. Synth Nucleo with debugger and speaker.
+**Build:** PR #63 head `5d1f962` (`t33-demo-switches`), which contains the whole RTOS stack T11-T18 + T33.
+**Status:** Hardware-verified: load stays **under 50%** during the whole test loop. **Caveat:** a pure sustained 3-note window was not isolated (see below).
 
-## Automated Verification Evidence
-- **STM32CubeIDE Build (`Debug` & `Release`):** `0 errors, 0 warnings`
-- **Host C11 Unit Tests (`synth/tests/rtos_test.c`):** Verified `0.0%` at full idle, `23.7%` (`237` tenths) nominal load, exact `23.7%` across 32-bit `DWT->CYCCNT` wraparound (`0xFFFFFF00 -> 0x007A1100`), and `99.0%` under T33 busy-StatsTask stress.
+## Method
+- FreeRTOS run-time stats with the DWT counter (PR #61). `cpu_load_percent` / `cpu_load_tenths` in `g_timing_stats`, **recomputed every 100 ms**.
+- Read in CubeIDE **Live Expressions** while the LinkTask test looped (C4, E4, G4, all off, silence).
 
-![STM32CubeIDE Build Verification](evidence/01_stm32cubeide_debug_release_build.png)
+## Results
+- The load is a **100 ms average**, so it mixes test phases and is not tied to a single `render_last_cycles` reading.
+- Values seen in 12 screenshots during normal running: **11.2%, 15.3%, 19.1%, 19.3%, 20.0%, 20.6%, 25.6%, 27.6%, 27.7%**.
+- **Lowest 11.2%, highest 27.7%. All under the 50% limit.**
+- Cross-check with render time (T15): sustained 3 notes costs about 26,000 of 80,000 cycles per batch (about 33%), still well under 50%.
 
-## Physical Bench Table (Pending Supervised Hardware Capture)
+**T33 demo modes (for reference, not part of T17)**
+- Busy: **92.5%** (sound still fine).
+- Busy+LowAudio: **97.4%** (very glitchy).
+- Back to Normal: 19-20%.
 
-| Case | `g_timing_stats.cpu_load_percent` | T15 `render_avg_cycles / 80,000` | Pass (`< 50%`)? |
-|---|---:|---:|---|
-| Silence (0 voices) | _Pending board_ | _Pending board_ | _Pending_ |
-| 1 note held | _Pending board_ | _Pending board_ | _Pending_ |
-| 3-note chord + voice stealing | _Pending board_ | _Pending board_ | _Pending_ |
+## Pending
+- Isolate a window of 3 notes only (for example with a test that holds a chord) to record its exact load. Expected about 33% plus overhead.
