@@ -21,7 +21,10 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "buttons.h"
+#include "outbox.h"
+#include "knob.h"
+#include "link.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -103,7 +106,24 @@ int main(void)
   MX_USART1_UART_Init();
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
+  Outbox_Init();
+  Buttons_Init();
+  Knob_Init();
+  Link_Init();
 
+  /* Enter flood mode if C4 (PB0) and C5 (PB8)
+     are both held down during startup. */
+  if ((HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_0) == GPIO_PIN_RESET) &&
+      (HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_8) == GPIO_PIN_RESET))
+  {
+      Link_SetFloodMode(1U);
+  }
+
+  /* Start the 1 ms timer */
+  if (HAL_TIM_Base_Start_IT(&htim6) != HAL_OK)
+  {
+      Error_Handler();
+  }
   /* USER CODE END 2 */
 
   /* Initialize leds */
@@ -111,12 +131,20 @@ int main(void)
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
+
+  /* Keep the onboard LED on during flood mode */
+  if (g_link_flood_mode != 0U)
+  {
+      BSP_LED_On(LED_GREEN);
+  }
+
   while (1)
   {
 
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+	  __WFI();
   }
   /* USER CODE END 3 */
 }
