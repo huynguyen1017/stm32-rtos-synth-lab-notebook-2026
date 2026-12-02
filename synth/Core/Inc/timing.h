@@ -9,6 +9,8 @@
 #define TIMING_CPU_HZ              80000000UL
 #define TIMING_CYCLES_PER_US       80UL
 #define TIMING_WCET_TARGET_CYCLES  40000UL
+#define TIMING_FAULT_WAIT_CYCLES   120000UL  /* 1.5 ms busy-wait for T16 fault test */
+#define TIMING_FAULT_PERIOD_BLOCKS 1000UL    /* inject once every 1,000 batches (~1 s) */
 
 /* Watch this struct in STM32CubeIDE Live Expressions (and read by StatsTask in T29). */
 typedef struct {
@@ -16,12 +18,20 @@ typedef struct {
     uint32_t render_max_cycles;
     uint32_t render_avg_cycles;
     uint32_t render_batch_count;
+    uint32_t underrun_count;
 } timing_stats_t;
 
 extern volatile timing_stats_t g_timing_stats;
 
 /* Set to 1 in Live Expressions to clear render_max_cycles between test cases. */
 extern volatile uint8_t timing_reset_max_req;
+
+/* T16 fault-test switch: set to 1 in Live Expressions to inject a 1.5 ms delay
+   every 1,000th batch (~1 forced underrun per second). Set back to 0 for normal run. */
+extern volatile uint8_t timing_fault_inject_enable;
+
+/* Optional T16 fault injection: call in AudioTask before clearing audio_busy. */
+void timing_maybe_inject_fault(void);
 
 /* Enable Cortex-M4 DWT->CYCCNT once at startup (before scheduler starts). */
 void timing_dwt_init(void);

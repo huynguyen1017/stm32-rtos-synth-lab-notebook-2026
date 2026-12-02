@@ -74,6 +74,12 @@ void tasks_audio_entry(void)
     for (;;) {
         (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 
+        /* T16 ordering: set busy FIRST, then clear pending so no ISR can observe
+           both flags clear while AudioTask is actively rendering. */
+        audio_busy = 1U;
+        __DMB();
+        audio_pending = 0U;
+
         uint32_t t_start = timing_cycles_now();
         uint32_t half = audio_active_half;
         drain_audio_events();
@@ -81,6 +87,9 @@ void tasks_audio_entry(void)
         uint32_t t_end = timing_cycles_now();
 
         timing_record_render(t_start, t_end);
+        timing_maybe_inject_fault();
+
+        audio_busy = 0U;
     }
 }
 

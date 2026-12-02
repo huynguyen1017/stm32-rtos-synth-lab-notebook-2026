@@ -2,6 +2,26 @@
 
 volatile timing_stats_t g_timing_stats = {0};
 volatile uint8_t timing_reset_max_req = 0U;
+volatile uint8_t timing_fault_inject_enable = 0U;
+
+void timing_maybe_inject_fault(void)
+{
+    static uint32_t fault_block_counter = 0U;
+
+    if (timing_fault_inject_enable == 0U) {
+        fault_block_counter = 0U;
+        return;
+    }
+
+    fault_block_counter++;
+    if (fault_block_counter >= TIMING_FAULT_PERIOD_BLOCKS) {
+        fault_block_counter = 0U;
+        uint32_t start = DWT->CYCCNT;
+        while ((DWT->CYCCNT - start) < TIMING_FAULT_WAIT_CYCLES) {
+            /* Deliberate 1.5 ms overrun to prove T16 underrun detection. */
+        }
+    }
+}
 
 void timing_dwt_init(void)
 {
