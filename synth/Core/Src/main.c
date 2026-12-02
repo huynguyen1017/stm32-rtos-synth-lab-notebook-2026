@@ -24,6 +24,7 @@
 /* USER CODE BEGIN Includes */
 #include "audio_out.h"
 #include "tasks.h"
+#include "timing.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -131,6 +132,7 @@ int main(void)
   MX_USART1_UART_Init();
   MX_TIM6_Init();
   /* USER CODE BEGIN 2 */
+  timing_dwt_init();
   /* DAC + DMA is started inside AudioTask once the RTOS scheduler is running. */
   /* USER CODE END 2 */
 

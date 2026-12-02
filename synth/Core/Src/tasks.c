@@ -2,6 +2,7 @@
 #include "main.h"
 #include "audio_out.h"
 #include "events.h"
+#include "timing.h"
 #include "voices.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -73,9 +74,13 @@ void tasks_audio_entry(void)
     for (;;) {
         (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 
+        uint32_t t_start = timing_cycles_now();
         uint32_t half = audio_active_half;
         drain_audio_events();
         voices_render(audio_out_half_ptr(half), AUDIO_BLOCK_SAMPLES);
+        uint32_t t_end = timing_cycles_now();
+
+        timing_record_render(t_start, t_end);
     }
 }
 
