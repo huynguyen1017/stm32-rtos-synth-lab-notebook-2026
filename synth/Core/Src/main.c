@@ -131,7 +131,7 @@ int main(void)
   MX_USART1_UART_Init();
   MX_TIM6_Init();
   /* USER CODE BEGIN 2 */
-  audio_out_start();
+  /* DAC + DMA is started inside AudioTask once the RTOS scheduler is running. */
   /* USER CODE END 2 */
 
   /* Init scheduler */
