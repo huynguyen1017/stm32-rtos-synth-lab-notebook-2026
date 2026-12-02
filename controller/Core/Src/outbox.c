@@ -110,4 +110,3 @@ uint8_t Outbox_Pop(OutboxEvent *event)
     __set_PRIMASK(primask);
     return 1U;
 }
-
