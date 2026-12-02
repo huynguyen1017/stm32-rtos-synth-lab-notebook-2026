@@ -1,13 +1,14 @@
 /*
- * tasks.c — FreeRTOS task bodies (AudioTask, LinkTask, StatsTask) and event queue
+ * tasks.c — FreeRTOS task bodies (AudioTask, LinkTask, StatsTask), event queue, and T33 demo modes
  *
  * Brief overview:
  *   - AudioTask (osPriorityHigh, 512w): owns all voice/envelope/volume state, drains
  *     the 16-event queue each 1 ms batch, renders 48 samples, and records DWT cycles.
  *   - LinkTask (osPriorityAboveNormal, 256w): posts non-blocking Note/Volume events
  *     into AudioTask's queue (runs T14 chord+volume sequence until T26 UART RX merges).
- *   - StatsTask (osPriorityBelowNormal, 512w): blinks LD2 every 100 ms, computes
- *     idle-based CPU load (T17), and tracks task stack high-water marks (T11).
+ *   - StatsTask (osPriorityBelowNormal, 512w): 100 ms stats/LED period, computes
+ *     idle-based CPU load (T17), tracks stack high-water marks (T11), and runs the
+ *     T33 busy-CPU / priority-inversion stress modes switched by B1 (PC13).
  */
 #include "tasks.h"
 #include "main.h"
@@ -20,13 +21,86 @@
 #include "queue.h"
 
 /* Stack high-water marks (words remaining) and dropped-queue-event counter. */
-volatile uint32_t task_stack_hwm_audio = 0U;
-volatile uint32_t task_stack_hwm_link  = 0U;
-volatile uint32_t task_stack_hwm_stats = 0U;
-volatile uint32_t task_dropped_events  = 0U;
+volatile uint32_t    task_stack_hwm_audio          = 0U;
+volatile uint32_t    task_stack_hwm_link           = 0U;
+volatile uint32_t    task_stack_hwm_stats          = 0U;
+volatile uint32_t    task_dropped_events           = 0U;
+volatile demo_mode_t task_demo_mode                = DEMO_MODE_NORMAL;
+volatile uint8_t     task_long_press_link_test_req = 0U;
 
 /* 16-item single-producer / single-consumer event queue from LinkTask -> AudioTask. */
-static QueueHandle_t audio_event_queue = NULL;
+static QueueHandle_t   audio_event_queue = NULL;
+static UBaseType_t     audio_base_prio   = 0U;
+static volatile uint32_t b1_press_ms     = 0U;
+static volatile uint8_t  b1_is_down      = 0U;
+static volatile uint8_t  b1_short_req    = 0U;
+
+/* Return T33 bitmask for the T29 stats packet `flags` byte (bits 1 and 2). */
+uint8_t tasks_get_demo_flags(void)
+{
+    uint8_t flags = 0U;
+    demo_mode_t m = task_demo_mode;
+    if ((m == DEMO_MODE_BUSY) || (m == DEMO_MODE_BUSY_LOW_AUDIO)) {
+        flags |= STATS_FLAG_DEMO_BUSY;
+    }
+    if (m == DEMO_MODE_BUSY_LOW_AUDIO) {
+        flags |= STATS_FLAG_DEMO_LOW_AUDIO;
+    }
+    return flags;
+}
+
+/* EXTI callback for blue button B1 (PC13, active-low on NUCLEO-L476RG):
+   Short press (< 2000 ms) cycles T33 demo modes; long press (>= 2000 ms) triggers T31. */
+void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
+{
+    if (GPIO_Pin != B1_Pin) {
+        return;
+    }
+
+    uint32_t now_ms = HAL_GetTick();
+    if (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_RESET) {
+        /* Button pressed (falling edge) — ignore bounce within 30 ms. */
+        if ((b1_is_down == 0U) && ((now_ms - b1_press_ms) >= 30U)) {
+            b1_is_down  = 1U;
+            b1_press_ms = now_ms;
+        }
+    } else {
+        /* Button released (rising edge) — classify short vs >= 2 s long press. */
+        if (b1_is_down != 0U) {
+            uint32_t held_ms = now_ms - b1_press_ms;
+            b1_is_down = 0U;
+            if (held_ms >= 2000U) {
+                task_long_press_link_test_req = 1U;
+            } else if (held_ms >= 30U) {
+                b1_short_req = 1U;
+            }
+        }
+    }
+}
+
+/* Apply T33 priority transition safely from task context using vTaskPrioritySet. */
+static void advance_demo_mode_if_requested(void)
+{
+    if (b1_short_req == 0U) {
+        return;
+    }
+    b1_short_req = 0U;
+
+    demo_mode_t next = (demo_mode_t)(((uint32_t)task_demo_mode + 1U) % 3U);
+    task_demo_mode = next;
+
+    if ((AudioTaskHandle != NULL) && (StatsTaskHandle != NULL)) {
+        if (next == DEMO_MODE_BUSY_LOW_AUDIO) {
+            /* Drop AudioTask below StatsTask so Busy StatsTask starves AudioTask. */
+            UBaseType_t stats_prio = uxTaskPriorityGet((TaskHandle_t)StatsTaskHandle);
+            UBaseType_t low_prio   = (stats_prio > 1U) ? (stats_prio - 1U) : 1U;
+            vTaskPrioritySet((TaskHandle_t)AudioTaskHandle, low_prio);
+        } else {
+            /* Restore AudioTask's original high priority cleanly without reset. */
+            vTaskPrioritySet((TaskHandle_t)AudioTaskHandle, audio_base_prio);
+        }
+    }
+}
 
 /* Create the LinkTask -> AudioTask queue before osKernelStart(). */
 void tasks_init_queues(void)
@@ -85,11 +159,10 @@ static void drain_audio_events(void)
 /* AudioTask loop: woken every 1.0002 ms by DMA half/full notification. */
 void tasks_audio_entry(void)
 {
-    /* Start DAC + DMA after scheduler start so AudioTaskHandle is valid on first IRQ. */
+    audio_base_prio = uxTaskPriorityGet(NULL);
     audio_out_start();
 
     for (;;) {
-        /* Sleep until DMA1_Channel3 ISR sends a task notification. */
         (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 
         /* T16 flag order: mark busy BEFORE clearing pending to avoid race window. */
@@ -97,7 +170,6 @@ void tasks_audio_entry(void)
         __DMB();
         audio_pending = 0U;
 
-        /* T15: measure full batch service time (queue drain + 48-sample synthesis). */
         uint32_t t_start = timing_cycles_now();
         uint32_t half = audio_active_half;
         drain_audio_events();
@@ -118,11 +190,9 @@ void tasks_link_entry(void)
     uint32_t round = 0U;
 
     for (;;) {
-        /* Step volume across rounds to verify 1 ms glide through the queue. */
         (void)tasks_post_event(PROTOCOL_VOLUME, test_volumes[round % 3U]);
         round++;
 
-        /* Stack C4 -> E4 -> G4 major triad, hold 1 s, then release all over 50 ms. */
         (void)tasks_post_event(PROTOCOL_NOTE_ON, 0U);  /* C4 */
         osDelay(500);
         (void)tasks_post_event(PROTOCOL_NOTE_ON, 2U);  /* E4 */
@@ -137,14 +207,14 @@ void tasks_link_entry(void)
     }
 }
 
-/* StatsTask loop: 10 Hz heartbeat LED, CPU load calculation (T17), and stack check (T11). */
+/* StatsTask loop: 10 Hz stats/LED cadence + T33 9 ms DWT busy-burn stress mode. */
 void tasks_stats_entry(void)
 {
     for (;;) {
+        advance_demo_mode_if_requested();
         HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
         timing_update_cpu_load();
 
-        /* Sample stack high-water marks (words remaining; >= 25% of initial stack required). */
         if (AudioTaskHandle != NULL) {
             task_stack_hwm_audio = (uint32_t)uxTaskGetStackHighWaterMark((TaskHandle_t)AudioTaskHandle);
         }
@@ -153,6 +223,19 @@ void tasks_stats_entry(void)
         }
         task_stack_hwm_stats = (uint32_t)uxTaskGetStackHighWaterMark(NULL);
 
-        osDelay(100);
+        if (task_demo_mode == DEMO_MODE_NORMAL) {
+            osDelay(100);
+        } else {
+            /* T33 Busy mode: 10 slices of (9 ms DWT busy-wait + osDelay(1)) = ~100 ms period
+               while driving CPU load near ~90-100%. */
+            for (uint32_t slice = 0U; slice < 10U; slice++) {
+                advance_demo_mode_if_requested();
+                uint32_t burn_start = DWT->CYCCNT;
+                while ((DWT->CYCCNT - burn_start) < (9000UL * TIMING_CYCLES_PER_US)) {
+                    /* Deliberate low-priority CPU burn to prove priority preemption. */
+                }
+                osDelay(1);
+            }
+        }
     }
 }
