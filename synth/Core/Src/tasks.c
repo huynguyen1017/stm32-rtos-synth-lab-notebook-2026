@@ -19,6 +19,9 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "queue.h"
+#include "link_rx.h"
+#include "link_loss.h"
+#include "config.h"
 
 /* Stack high-water marks (words remaining) and dropped-queue-event counter. */
 volatile uint32_t    task_stack_hwm_audio          = 0U;
@@ -136,7 +139,8 @@ static void drain_audio_events(void)
         return;
     }
 
-    while (xQueueReceive(audio_event_queue, &ev, 0U) == pdPASS) {
+    for (uint32_t i = 0U; i < AUDIO_EVENT_QUEUE_LENGTH &&
+         xQueueReceive(audio_event_queue, &ev, 0U) == pdPASS; i++) {
         switch (ev.type) {
         case PROTOCOL_NOTE_ON:
             voices_note_on(ev.value);
@@ -183,8 +187,9 @@ void tasks_audio_entry(void)
     }
 }
 
-/* LinkTask loop: feeds test chord/volume events into queue (replaced by UART RX in T26). */
-void tasks_link_entry(void)
+/* Optional standalone audio test; disabled for normal two-board operation. */
+#if LINK_TEST_SEQUENCE
+static void link_test_sequence(void)
 {
     static const uint8_t test_volumes[] = { 220U, 140U, 80U };
     uint32_t round = 0U;
@@ -207,12 +212,146 @@ void tasks_link_entry(void)
     }
 }
 
+#endif
+
+extern UART_HandleTypeDef huart1;
+volatile uint32_t task_uart_rx_faults = 0U;
+volatile uint8_t task_link_lost = 0U;
+
+#if !LINK_TEST_SEQUENCE
+/* One producer (USART1 ISR), one consumer (LinkTask). 255 usable bytes. */
+static uint8_t rx_ring[256];
+static volatile uint8_t rx_head;
+static volatile uint8_t rx_tail;
+static uint8_t rx_byte;
+
+static void arm_rx(void)
+{
+    if (HAL_UART_Receive_IT(&huart1, &rx_byte, 1U) != HAL_OK) {
+        task_uart_rx_faults++;
+    }
+}
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+    if (huart != &huart1) {
+        return;
+    }
+    uint8_t next = (uint8_t)(rx_head + 1U);
+    if (next != rx_tail) {
+        rx_ring[rx_head] = rx_byte;
+        __DMB();
+        rx_head = next;
+    } else {
+        task_uart_rx_faults++;
+    }
+    arm_rx();
+}
+
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+    if (huart == &huart1) {
+        task_uart_rx_faults++;
+        if (huart->RxState == HAL_UART_STATE_READY) {
+            arm_rx();
+        }
+    }
+}
+
+static void link_all_off(void)
+{
+    /* A lost byte/event can leave a note stuck. Drop stale events and release
+       voices through their owner, AudioTask; do not change voices here. */
+    xQueueReset(audio_event_queue);
+    (void)tasks_post_event(EVENT_ALL_OFF, 0U);
+}
+#endif
+
+void tasks_link_entry(void)
+{
+#if LINK_TEST_SEQUENCE
+    link_test_sequence();
+#else
+    LinkRxDecoder decoder;
+    LinkLossState loss;
+    LinkRx_Init(&decoder);
+    LinkLoss_Init(&loss, HAL_GetTick());
+    uint32_t seen_faults = 0U;
+    uint8_t have_volume = 0U;
+    uint8_t last_volume = 0U;
+
+    taskENTER_CRITICAL();
+    arm_rx();
+    taskEXIT_CRITICAL();
+
+    for (;;) {
+        /* Recover from an overrun or a failed receive arm. */
+        taskENTER_CRITICAL();
+        if (huart1.RxState == HAL_UART_STATE_READY) {
+            arm_rx();
+        }
+        uint32_t faults = task_uart_rx_faults;
+        if (faults != seen_faults) {
+            rx_tail = rx_head;
+        }
+        taskEXIT_CRITICAL();
+
+        if (faults != seen_faults) {
+            seen_faults = faults;
+            LinkRx_Init(&decoder);
+            link_all_off();
+            have_volume = 0U;
+        }
+
+        /* 128 bytes per 1 ms pass exceeds the 115200-baud line rate.
+           Bound the work even under flood so other tasks can run. */
+        for (uint32_t i = 0U; i < 128U && rx_tail != rx_head; i++) {
+            __DMB();
+            uint8_t byte = rx_ring[rx_tail];
+            rx_tail = (uint8_t)(rx_tail + 1U);
+            LinkRxEvent event;
+            if (LinkRx_ProcessByte(&decoder, byte, &event) == 0U) {
+                continue;
+            }
+            (void)LinkLoss_OnGoodMessage(&loss, HAL_GetTick());
+            task_link_lost = 0U;
+            if (event.type == PROTOCOL_HEARTBEAT) {
+                continue;
+            }
+            /* Flood filler repeats the current volume; don't fill the audio
+               queue with redundant messages. Preserve every note event. */
+            if (event.type == PROTOCOL_VOLUME && have_volume &&
+                event.value == last_volume) {
+                continue;
+            }
+            if (tasks_post_event(event.type, event.value) == 0U) {
+                link_all_off();
+                have_volume = 0U;
+                break;
+            }
+            if (event.type == PROTOCOL_VOLUME) {
+                last_volume = event.value;
+                have_volume = 1U;
+            }
+        }
+
+        if (LinkLoss_Check(&loss, HAL_GetTick()) == LINK_LOSS_DETECTED) {
+            task_link_lost = 1U;
+            link_all_off();
+            have_volume = 0U;
+        }
+        osDelay(1U);
+    }
+#endif
+}
+
 /* StatsTask loop: 10 Hz stats/LED cadence + T33 9 ms DWT busy-burn stress mode. */
 void tasks_stats_entry(void)
 {
     for (;;) {
         advance_demo_mode_if_requested();
-        HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
+        HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin,
+                          task_link_lost ? GPIO_PIN_SET : GPIO_PIN_RESET);
         timing_update_cpu_load();
 
         if (AudioTaskHandle != NULL) {

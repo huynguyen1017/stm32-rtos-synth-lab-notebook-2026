@@ -18,6 +18,8 @@ extern volatile uint32_t task_stack_hwm_stats;
 
 /* Incremented whenever LinkTask tries to post to a full audio event queue. */
 extern volatile uint32_t task_dropped_events;
+extern volatile uint32_t task_uart_rx_faults;
+extern volatile uint8_t task_link_lost;
 
 /* Create RTOS queues before osKernelStart() (called from main.c RTOS_QUEUES). */
 void tasks_init_queues(void);
