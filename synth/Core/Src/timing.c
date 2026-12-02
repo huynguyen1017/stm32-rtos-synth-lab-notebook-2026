@@ -1,3 +1,12 @@
+/*
+ * timing.c — DWT cycle-counter WCET tracking (T15), fault injection (T16), and CPU load (T17)
+ *
+ * Brief overview:
+ *   - Enables Cortex-M4 DWT->CYCCNT at 80 MHz (12.5 ns resolution, wraps every ~53.68 s).
+ *   - Tracks last, max (WCET), and 1/16 EMA render cycles using wrap-safe unsigned math.
+ *   - Provides optional 1.5 ms fault injection every 1,000th batch to verify underrun counting.
+ *   - Computes 100 ms CPU utilization from FreeRTOS idle run-time counter delta.
+ */
 #include "timing.h"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -6,6 +15,7 @@ volatile timing_stats_t g_timing_stats = {0};
 volatile uint8_t timing_reset_max_req = 0U;
 volatile uint8_t timing_fault_inject_enable = 0U;
 
+/* Busy-wait 1.5 ms on every 1,000th batch when timing_fault_inject_enable == 1 (T16). */
 void timing_maybe_inject_fault(void)
 {
     static uint32_t fault_block_counter = 0U;
@@ -20,11 +30,12 @@ void timing_maybe_inject_fault(void)
         fault_block_counter = 0U;
         uint32_t start = DWT->CYCCNT;
         while ((DWT->CYCCNT - start) < TIMING_FAULT_WAIT_CYCLES) {
-            /* Deliberate 1.5 ms overrun to prove T16 underrun detection. */
+            /* Deliberate 1.5 ms overrun (~1 miss/s) to validate underrun counter. */
         }
     }
 }
 
+/* Enable Cortex-M4 trace unit and reset/start the 32-bit cycle counter (T15). */
 void timing_dwt_init(void)
 {
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
@@ -32,9 +43,10 @@ void timing_dwt_init(void)
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
 }
 
+/* Update last, max (WCET), and 1/16 EMA render cycle stats for one 48-sample batch. */
 void timing_record_render(uint32_t start_cycles, uint32_t end_cycles)
 {
-    /* Unsigned subtraction stays exact across 32-bit wraparound (~53.68 s at 80 MHz). */
+    /* Unsigned 32-bit subtraction handles DWT->CYCCNT wraparound cleanly. */
     uint32_t elapsed = end_cycles - start_cycles;
 
     if (timing_reset_max_req != 0U) {
@@ -51,13 +63,13 @@ void timing_record_render(uint32_t start_cycles, uint32_t end_cycles)
     if (count == 0U) {
         g_timing_stats.render_avg_cycles = elapsed;
     } else {
-        /* 1/16 exponential moving average (integer, no float overhead). */
         uint32_t avg = g_timing_stats.render_avg_cycles;
         g_timing_stats.render_avg_cycles = avg - (avg >> 4) + (elapsed >> 4);
     }
     g_timing_stats.render_batch_count = count + 1U;
 }
 
+/* Compute CPU load (%) every 100 ms from FreeRTOS idle task run-time counter delta (T17). */
 void timing_update_cpu_load(void)
 {
     static uint8_t  initialized = 0U;
@@ -67,6 +79,7 @@ void timing_update_cpu_load(void)
     uint32_t idle_now;
     uint32_t total_now;
 
+    /* Snapshot idle counter and DWT counter atomically so deltas align. */
     taskENTER_CRITICAL();
     idle_now  = ulTaskGetIdleRunTimeCounter();
     total_now = DWT->CYCCNT;
@@ -91,6 +104,7 @@ void timing_update_cpu_load(void)
         delta_idle = delta_total;
     }
 
+    /* CPU load in tenths of a percent: 1000 * (1 - idle / total). */
     uint32_t busy = delta_total - delta_idle;
     uint16_t tenths = (uint16_t)(((uint64_t)busy * 1000ULL) / (uint64_t)delta_total);
     if (tenths > 1000U) {

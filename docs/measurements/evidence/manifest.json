@@ -1,0 +1,18 @@
+[
+  {
+    "path": "docs/measurements/evidence/01_stm32cubeide_debug_release_build.png",
+    "sha256": "9f8e492d91c2ebbaa7ef869f3e35945ed804b0ddf1d92501e235e515c5cf0bbd"
+  },
+  {
+    "path": "docs/measurements/evidence/02_freertos_stack_and_nvic_audit.png",
+    "sha256": "d94c6300dfd14f77fc7b0677957103da55a90a98cc9f00bfa7c08a432bcc3757"
+  },
+  {
+    "path": "docs/measurements/evidence/03_cortex_m4f_isr_and_render_disassembly.png",
+    "sha256": "3549e5d082025856ef7e923a1b3cc61ad4d5b64d38bf5ec60e27118eb66a5b46"
+  },
+  {
+    "path": "docs/measurements/evidence/04_rtos_c11_verification_suite_pass.png",
+    "sha256": "f618665f60967dfac236d51e85696f1644aaa0f216d670db001df07ad125b4d5"
+  }
+]
