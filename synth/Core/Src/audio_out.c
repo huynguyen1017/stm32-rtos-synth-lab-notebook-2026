@@ -41,6 +41,7 @@ void audio_out_start(void)
 void HAL_DAC_ConvHalfCpltCallbackCh1(DAC_HandleTypeDef *hdac)
 {
     (void)hdac;
+    HAL_GPIO_TogglePin(SCOPE_BATCH_GPIO_Port, SCOPE_BATCH_Pin);
     audio_half_count++;
     audio_fill_half(&audio_buffer[0]);
 }
@@ -49,6 +50,7 @@ void HAL_DAC_ConvHalfCpltCallbackCh1(DAC_HandleTypeDef *hdac)
 void HAL_DAC_ConvCpltCallbackCh1(DAC_HandleTypeDef *hdac)
 {
     (void)hdac;
+    HAL_GPIO_TogglePin(SCOPE_BATCH_GPIO_Port, SCOPE_BATCH_Pin);
     audio_full_count++;
     audio_fill_half(&audio_buffer[AUDIO_BLOCK_SAMPLES]);
 }
