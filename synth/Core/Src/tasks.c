@@ -122,6 +122,7 @@ void tasks_stats_entry(void)
 {
     for (;;) {
         HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
+        timing_update_cpu_load();
 
         if (AudioTaskHandle != NULL) {
             task_stack_hwm_audio = (uint32_t)uxTaskGetStackHighWaterMark((TaskHandle_t)AudioTaskHandle);

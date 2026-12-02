@@ -65,6 +65,7 @@
 #define configCHECK_FOR_STACK_OVERFLOW           2
 #define configUSE_RECURSIVE_MUTEXES              1
 #define configUSE_COUNTING_SEMAPHORES            1
+#define configGENERATE_RUN_TIME_STATS            1
 #define configUSE_PORT_OPTIMISED_TASK_SELECTION  0
 /* USER CODE BEGIN MESSAGE_BUFFER_LENGTH_TYPE */
 #define configMESSAGE_BUFFER_LENGTH_TYPE         size_t
@@ -138,7 +139,11 @@ standard names. */
 #define USE_CUSTOM_SYSTICK_HANDLER_IMPLEMENTATION 0
 
 /* USER CODE BEGIN Defines */
-/* Section where parameter definitions can be added */
+#define INCLUDE_xTaskGetIdleTaskHandle           1
+extern void configureTimerForRunTimeStats(void);
+extern unsigned long getRunTimeCounterValue(void);
+#define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS() configureTimerForRunTimeStats()
+#define portGET_RUN_TIME_COUNTER_VALUE()         getRunTimeCounterValue()
 /* USER CODE END Defines */
 
 #endif /* FREERTOS_CONFIG_H */
