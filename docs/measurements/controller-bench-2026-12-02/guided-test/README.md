@@ -19,3 +19,18 @@ I observed 488 volume packets in the repeat-run snapshot, range 0–255 of 255, 
 These are controller-side hardware observations, not synth FreeRTOS task timing or audio acceptance. The raw and decoded files are snapshots of a live session and may have slightly different cutoffs.
 
 Evidence: [original guided results](guided-results.jsonl), [decoded UART](uart-repeat-snapshot.log), [raw UART](uart-repeat-snapshot.bin), [guided test](guided-test.py), [corrective calibration script](knob-retest.py).
+
+## Corrective intermediate-volume retest
+
+I used a tighter +/-13-count acceptance band and required the transmitted volume to settle for at least two seconds.
+
+| Target | Measured | Result |
+|---:|---:|---|
+| 64 | No new packet | Not verified in window |
+| 128 | 130 | PASS |
+| 191 | 193 | PASS |
+| 128 | 127 | PASS |
+
+I passed 3/4 corrective windows. The earlier quarter-position reading of 50 was within the original +/-26-count band, but outside the tighter band. I did not mark the tighter quarter test as passed. The repeat capture now contains 722 volume events with full-scale endpoints 0 and 255. The latest decoded and raw UART files are live snapshots.
+
+[Corrective test results](knob-retest-results.jsonl).
