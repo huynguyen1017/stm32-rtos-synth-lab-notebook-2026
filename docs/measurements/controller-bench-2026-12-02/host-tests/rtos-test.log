@@ -1,0 +1,19 @@
+=== ENGR 844 STM32 Synth — RTOS Verification Suite (T14-T17) ===
+[PASS] T14: Protocol_BuildMessage builds valid 4-byte XOR-checksummed NoteOn frame
+[PASS] T14: EVENT_ALL_OFF (0x80) is disjoint from wire protocol message IDs 1..4
+[PASS] T14: 16-event queue accepts 16 back-to-back events with 0 drops
+[PASS] T14: 17th event returns non-blocking 0 and increments dropped_events to 1
+[PASS] T14: AudioTask batch drain empties all 16 queued events cleanly
+[PASS] T15: Initial render batch records exact cycles (10,200 < 40,000 WCET limit)
+[PASS] T15: Unsigned subtraction across 32-bit CYCCNT wraparound yields exact 1,536 cycles
+[PASS] T15: WCET max updates on heavier 3-voice+steal batch (24,500 cycles < 40,000 budget)
+[PASS] T15: timing_reset_max_req clears previous WCET peak between test stages
+[PASS] T16: 120,000 on-time 1 ms batches (2 min) produce 0 underruns
+[PASS] T16: Slow AudioTask spanning 2 missed deadlines increments underruns by exact 2
+[PASS] T16: Starved AudioTask (pending still set on next DMA IRQ) increments underrun
+[PASS] T16: Fault-injection mode over 60,000 batches (60 s) records exact 60 underruns
+[PASS] T17: 100% idle cycles over 100 ms window reports 0.0% CPU load
+[PASS] T17: 6,104,000 idle / 8,000,000 total cycles reports exact 237 (23.7% CPU load)
+[PASS] T17: CPU load calculation remains exact (23.7%) across 32-bit DWT->CYCCNT wraparound
+[PASS] T17: Busy-StatsTask stress test (T33) reports 99.0% CPU load
+=== Summary: 17 passed, 0 failed ===
