@@ -1,0 +1,4 @@
+2e4b683 2026-12-02 Add measured midpoint and upper-quarter ADC calibration results
+969e9e1 2026-12-02 Record guided controller button overlap and full-scale ADC evidence
+6966c62 2026-12-02 Record completed controller UART capture and visible monitor workflow
+3820ed4 2026-12-02 Document controller hardware flash and observed button UART evidence

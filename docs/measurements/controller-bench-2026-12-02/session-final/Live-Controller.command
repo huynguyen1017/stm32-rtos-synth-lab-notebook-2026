@@ -1,0 +1,2 @@
+#!/bin/zsh
+exec /usr/bin/python3 -u ~/Developer/coursework/sfsu/2026-fall/sfsu-engr844-2026-fall/projects/ENGR844_RTOS_2026-12-02/evidence/controller-hardware-20261202/live-monitor.py ~/Developer/coursework/sfsu/2026-fall/sfsu-engr844-2026-fall/projects/ENGR844_RTOS_2026-12-02/controller-bench-829ae8d ~/Developer/coursework/sfsu/2026-fall/sfsu-engr844-2026-fall/projects/ENGR844_RTOS_2026-12-02/evidence/controller-hardware-20261202

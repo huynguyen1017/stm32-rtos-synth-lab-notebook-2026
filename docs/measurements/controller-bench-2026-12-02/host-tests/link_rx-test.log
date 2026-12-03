@@ -1,0 +1,23 @@
+C8 - T26 UART Decoder Tests
+===========================
+
+PASS: Valid NoteOn message
+PASS: Valid NoteOff message
+PASS: Valid Heartbeat message
+PASS: Valid message counters
+PASS: Start marker inside Volume value
+PASS: Start marker inside checksum
+PASS: Embedded marker counters
+PASS: Reject invalid note index
+PASS: Reject invalid Heartbeat payload
+PASS: Reject unknown message type
+PASS: Reject invalid checksum
+PASS: Invalid message counters
+PASS: Recover after leading noise
+PASS: Recover after missing checksum byte
+PASS: Resynchronization counters
+PASS: Recover from overlapping start markers
+
+===========================
+Passed: 16
+Failed: 0

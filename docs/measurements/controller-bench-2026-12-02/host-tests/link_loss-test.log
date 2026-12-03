@@ -1,0 +1,26 @@
+C9 - T27 Link Loss and Recovery Tests
+====================================
+
+PASS: Initialization
+PASS: No link loss at exactly 500 ms
+PASS: Detect link loss after 500 ms
+PASS: Set link-loss flag and increment counter
+PASS: Do not repeatedly count the same link loss
+PASS: Update timestamp on a good message
+PASS: Good message prevents premature timeout
+PASS: Detect disconnection after last good message
+PASS: Automatically detect recovery
+PASS: Clear link-loss flag on recovery
+PASS: Do not repeatedly report recovery
+PASS: Stay connected at timeout boundary
+PASS: Count a second independent link loss
+PASS: Periodic good messages keep link alive
+PASS: Timeout after heartbeat messages stop
+PASS: Handle timer wraparound at 500 ms
+PASS: Detect timeout across timer wraparound
+PASS: Handle null state in timeout check
+PASS: Handle null state in recovery function
+
+====================================
+Passed: 19
+Failed: 0
