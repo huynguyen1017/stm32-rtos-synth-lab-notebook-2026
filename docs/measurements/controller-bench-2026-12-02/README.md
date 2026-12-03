@@ -1,0 +1,23 @@
+# Controller bench validation — December 2, 2026
+
+I built the controller from integration commit `829ae8d` in a separate CubeIDE workspace with `MIRROR_TO_PC=1U` for T23 bench sniffing. I flashed one NUCLEO-L476RG using ST-LINK and verified the download. The Release build reported 0 errors and 0 warnings. The normal integration configuration is unchanged.
+
+## Physical button observations (USB serial)
+
+| Button | Note | NoteOn | NoteOff | Observed |
+|---|---|---:|---:|---|
+| B1 | C4 | 2 | 2 | Both edges seen |
+| B2 | D4 | 2 | 2 | Both edges seen |
+| B3 | E4 | 2 | 2 | Both edges seen |
+| B4 | F4 | 2 | 2 | Both edges seen |
+| B5 | G4 | 2 | 2 | Both edges seen |
+| B6 | A4 | 2 | 2 | Both edges seen |
+| B7 | B4 | 2 | 2 | Both edges seen |
+| B8 | C5 | 4 | 4 | Both edges seen |
+
+I recorded 1985 valid heartbeat packets and 0 decoder errors/resync lines in this snapshot. Host-observed heartbeat gaps: min 61.80 ms, mean 99.92 ms, max 139.51 ms.
+Volume packets observed: 178; range 46–247.
+
+This is an interim snapshot of the active capture; raw and decoded files are independently sampled. It does not certify 5 ms debounce timing, exact ADC threshold, synth FreeRTOS scheduling, link latency, or audio playback. I will keep those acceptance gates open. Existing [construction photographs](../../wiring/progress-2026-12-02/README.md) are separate from electrical measurements.
+
+Evidence: [build](build.log), [flash](flash.log), [decoder self-test](decoder-self-test.log), [decoded UART](uart-events.log), [raw UART](uart-raw.bin), [bench-only configuration patch](bench-config.patch), [firmware hash](firmware-sha256.txt). Local home path and ST-LINK serial redacted from published logs; originals retained locally.

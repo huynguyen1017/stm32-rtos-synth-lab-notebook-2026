@@ -1,0 +1,12 @@
+diff --git a/controller/Core/Inc/config.h b/controller/Core/Inc/config.h
+index e07f0e8..6c99bab 100644
+--- a/controller/Core/Inc/config.h
++++ b/controller/Core/Inc/config.h
+@@ -2,6 +2,6 @@
+ #define CONTROLLER_CONFIG_H
+ /* Enable for T23 sniffing only; normal operation sends directly to synth. */
+ #ifndef MIRROR_TO_PC
+-#define MIRROR_TO_PC 0U
++#define MIRROR_TO_PC 1U
+ #endif
+ #endif

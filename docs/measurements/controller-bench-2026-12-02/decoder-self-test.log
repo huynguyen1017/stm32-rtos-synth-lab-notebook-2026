@@ -1,0 +1,6 @@
+Testing known protocol messages:
+A5 01 05 04  =  NoteOn A4
+A5 02 05 07  =  NoteOff A4
+A5 03 80 83  =  Volume 128
+A5 04 00 04  =  Heartbeat 0
+A5 01 05 FF  =  ERROR: Checksum mismatch
