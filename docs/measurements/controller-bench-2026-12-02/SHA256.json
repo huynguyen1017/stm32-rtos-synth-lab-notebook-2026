@@ -38,5 +38,7 @@
   "session-final/visible-uart.log": "32e9a3bc931c5fb45507078efeecce1037c1222a421b25fba3ee962eb53e96bf",
   "source-commit.txt": "3949fb15a462cf3dd8161ab450817fa1cc19c9fcd9c29db19bb710fb7046668c",
   "uart-events.log": "15c2973d47111fd91f2c91515d8c4a6771d8d72438a83eb1dd23776ca3a3e7ae",
-  "uart-raw.bin": "09897a8237204615c4ed4ee8e360a62ae51b2407e9f8c61e4d71856eddad18af"
+  "uart-raw.bin": "09897a8237204615c4ed4ee8e360a62ae51b2407e9f8c61e4d71856eddad18af",
+  "demo/controller-buttons-potentiometer-demo.mp4": "1a113d67079320ad63abbb3dfe199b986d9abe86c805eed53f03dcb096554ee7",
+  "demo/README.md": "d52c8db3aa9df9bccc87bfce4964c6423d3b0b3c5e51bf987a0e63e64617ce85"
 }
