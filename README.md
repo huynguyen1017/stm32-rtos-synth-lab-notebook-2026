@@ -55,7 +55,7 @@ The demonstration link points to the original controller video and its provenanc
 
 The RTOS work includes the audio task, task priorities, link-to-audio queue, DWT render timing, underrun counter, CPU load tracking, and interrupt instrumentation. The main team tracker currently marks T11, T12, and T14 closed. T13 and T15–T18 remain open in the tracker even where bench evidence is available, so the evidence is presented separately from ticket state. The controller integration proposal remains a draft PR; its automated checks passed, but those checks are not a hardware sign-off.
 
-See the [RTOS acceptance map](docs/RTOS_ACCEPTANCE_MAP.md) for ticket states, evidence links, and remaining checks. The [team integration PR](https://github.com/abdul23saboor/engr844_stm32_synth/pull/66) contains the draft controller integration branch and additional bench material.
+See the [RTOS acceptance map](docs/RTOS_ACCEPTANCE_MAP.md) for ticket states, evidence links, and remaining checks. The [draft integration branch](https://github.com/huynguyen1017/stm32-rtos-synth-lab-notebook-2026/tree/rtos-team-integration-20261202) carries the candidate controller integration code and its supporting test notes. The four automated checks passed on the reviewed candidate revision; the branch remains a draft, and those checks do not replace a complete two-board hardware acceptance run.
 
 ## Repository guide
 

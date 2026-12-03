@@ -1,6 +1,6 @@
 # RTOS and Shared Integration Acceptance Map
 
-This page connects the team tracker to the measurements and remaining bench work. Ticket states below reflect the shared GitHub tracker on December 3, 2026. A closed ticket means the team closed its tracker item; an open ticket can still have useful evidence already recorded here.
+This page connects the team tracker to the measurements and remaining bench work. Ticket states below reflect the shared GitHub tracker on December 3, 2026. The team tracker requires team access; evidence and the current summary are included in this public notebook. A closed ticket means the team closed its tracker item; an open ticket can still have useful evidence already recorded here.
 
 ## RTOS work
 
@@ -21,7 +21,7 @@ This page connects the team tracker to the measurements and remaining bench work
 | Ticket or work item | Tracker | Current record | Follow-up |
 |---|---|---|---|
 | [T01 — CubeMX pin plan](https://github.com/abdul23saboor/engr844_stm32_synth/issues/1) | Open | The team repository includes the board projects and pin plan. | Confirm both boards against the current wiring and final integration build. |
-| [T34 — Integration](https://github.com/abdul23saboor/engr844_stm32_synth/issues/34) | Open | [PR #66](https://github.com/abdul23saboor/engr844_stm32_synth/pull/66) is a draft integration proposal. Its four automated checks passed on the reviewed revision. | Complete team review and physical end-to-end acceptance before closing. |
+| [T34 — Integration](https://github.com/abdul23saboor/engr844_stm32_synth/issues/34) | Open | The [public draft integration branch](https://github.com/huynguyen1017/stm32-rtos-synth-lab-notebook-2026/tree/rtos-team-integration-20261202) preserves the candidate code. Four automated checks passed on the reviewed revision. | Complete team review and physical end-to-end acceptance before closing. |
 | [T35 — Full testing checklist](https://github.com/abdul23saboor/engr844_stm32_synth/issues/35) | Open | Separate synth and controller bench records are preserved in this notebook. | Run and record the complete integrated checklist. |
 | [T36 — Demo rehearsal](https://github.com/abdul23saboor/engr844_stm32_synth/issues/36) | Open | A controller-only bench video is available in the [demo evidence folder](measurements/controller-bench-2026-12-02/demo/README.md). | Rehearse the complete two-board instrument demonstration. |
 | [T37 — Final report](https://github.com/abdul23saboor/engr844_stm32_synth/issues/37) | Open | Measurements and evidence are organized by test in `docs/measurements/`. | Carry the verified values and clearly stated limits into the team report. |
