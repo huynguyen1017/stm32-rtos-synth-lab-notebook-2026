@@ -4,8 +4,8 @@
 #include "outbox.h"
 #include "protocol.h"
 
-/* Enable PC monitoring during normal operation */
-#define MIRROR_TO_PC 1U
+/* Opt-in controller-side message sniffing; synth telemetry is independent. */
+#include "config.h"
 
 /* UART handles initialized in main.c */
 extern UART_HandleTypeDef huart1;

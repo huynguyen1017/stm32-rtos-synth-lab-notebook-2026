@@ -5,7 +5,7 @@
  *   - AudioTask (osPriorityHigh, 512w): owns all voice/envelope/volume state, drains
  *     the 16-event queue each 1 ms batch, renders 48 samples, and records DWT cycles.
  *   - LinkTask (osPriorityAboveNormal, 256w): posts non-blocking Note/Volume events
- *     into AudioTask's queue (runs T14 chord+volume sequence until T26 UART RX merges).
+ *     into AudioTask's queue from USART1; standalone test is opt-in.
  *   - StatsTask (osPriorityBelowNormal, 512w): 100 ms stats/LED period, computes
  *     idle-based CPU load (T17), tracks stack high-water marks (T11), and runs the
  *     T33 busy-CPU / priority-inversion stress modes switched by B1 (PC13).
@@ -22,6 +22,7 @@
 #include "link_rx.h"
 #include "link_loss.h"
 #include "config.h"
+#include "stats.h"
 
 /* Stack high-water marks (words remaining) and dropped-queue-event counter. */
 volatile uint32_t    task_stack_hwm_audio          = 0U;
@@ -178,6 +179,7 @@ void tasks_audio_entry(void)
         uint32_t half = audio_active_half;
         drain_audio_events();
         voices_render(audio_out_half_ptr(half), AUDIO_BLOCK_SAMPLES);
+        task_active_voices = voices_active_count();
         uint32_t t_end = timing_cycles_now();
 
         timing_record_render(t_start, t_end);
@@ -216,6 +218,11 @@ static void link_test_sequence(void)
 
 extern UART_HandleTypeDef huart1;
 volatile uint32_t task_uart_rx_faults = 0U;
+volatile uint32_t task_good_msgs = 0U;
+volatile uint32_t task_bad_msgs = 0U;
+volatile uint32_t task_uart_overruns = 0U;
+volatile uint32_t task_link_losses = 0U;
+volatile uint8_t task_active_voices = 0U;
 volatile uint8_t task_link_lost = 0U;
 
 #if !LINK_TEST_SEQUENCE
@@ -237,6 +244,12 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
     if (huart != &huart1) {
         return;
     }
+    /* HAL invokes RxCplt before ErrorCallback when a bad byte is present.
+       Do not rearm here: HAL_Receive_IT clears ErrorCode. Let the error
+       callback discard the byte, count the fault, and recover. */
+    if (huart->ErrorCode != HAL_UART_ERROR_NONE) {
+        return;
+    }
     uint8_t next = (uint8_t)(rx_head + 1U);
     if (next != rx_tail) {
         rx_ring[rx_head] = rx_byte;
@@ -251,6 +264,7 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 {
     if (huart == &huart1) {
+        if ((huart->ErrorCode & HAL_UART_ERROR_ORE) != 0U) { task_uart_overruns++; }
         task_uart_rx_faults++;
         if (huart->RxState == HAL_UART_STATE_READY) {
             arm_rx();
@@ -310,9 +324,11 @@ void tasks_link_entry(void)
             uint8_t byte = rx_ring[rx_tail];
             rx_tail = (uint8_t)(rx_tail + 1U);
             LinkRxEvent event;
-            if (LinkRx_ProcessByte(&decoder, byte, &event) == 0U) {
-                continue;
-            }
+            uint32_t before = decoder.bad_messages;
+            uint8_t valid = LinkRx_ProcessByte(&decoder, byte, &event);
+            task_bad_msgs += decoder.bad_messages - before;
+            if (valid == 0U) { continue; }
+            task_good_msgs++;
             (void)LinkLoss_OnGoodMessage(&loss, HAL_GetTick());
             task_link_lost = 0U;
             if (event.type == PROTOCOL_HEARTBEAT) {
@@ -337,6 +353,7 @@ void tasks_link_entry(void)
 
         if (LinkLoss_Check(&loss, HAL_GetTick()) == LINK_LOSS_DETECTED) {
             task_link_lost = 1U;
+            task_link_losses++;
             link_all_off();
             have_volume = 0U;
         }
@@ -345,36 +362,46 @@ void tasks_link_entry(void)
 #endif
 }
 
-/* StatsTask loop: 10 Hz stats/LED cadence + T33 9 ms DWT busy-burn stress mode. */
+/* 100 ms absolute cadence, also service B1 during intentional CPU stress. */
 void tasks_stats_entry(void)
 {
+    uint32_t next = osKernelGetTickCount();
     for (;;) {
         advance_demo_mode_if_requested();
-        HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin,
-                          task_link_lost ? GPIO_PIN_SET : GPIO_PIN_RESET);
-        timing_update_cpu_load();
-
-        if (AudioTaskHandle != NULL) {
-            task_stack_hwm_audio = (uint32_t)uxTaskGetStackHighWaterMark((TaskHandle_t)AudioTaskHandle);
-        }
-        if (LinkTaskHandle != NULL) {
-            task_stack_hwm_link = (uint32_t)uxTaskGetStackHighWaterMark((TaskHandle_t)LinkTaskHandle);
-        }
-        task_stack_hwm_stats = (uint32_t)uxTaskGetStackHighWaterMark(NULL);
-
-        if (task_demo_mode == DEMO_MODE_NORMAL) {
-            osDelay(100);
-        } else {
-            /* T33 Busy mode: 10 slices of (9 ms DWT busy-wait + osDelay(1)) = ~100 ms period
-               while driving CPU load near ~90-100%. */
-            for (uint32_t slice = 0U; slice < 10U; slice++) {
-                advance_demo_mode_if_requested();
-                uint32_t burn_start = DWT->CYCCNT;
-                while ((DWT->CYCCNT - burn_start) < (9000UL * TIMING_CYCLES_PER_US)) {
-                    /* Deliberate low-priority CPU burn to prove priority preemption. */
-                }
-                osDelay(1);
+        uint32_t now = osKernelGetTickCount();
+        if ((int32_t)(now - next) >= 0) {
+            next += 100U;
+            if ((int32_t)(now - next) >= 0) {
+                next = now + 100U;
             }
+#if LINK_TEST_SEQUENCE
+            HAL_GPIO_TogglePin(LD2_GPIO_Port, LD2_Pin);
+#else
+            HAL_GPIO_WritePin(LD2_GPIO_Port, LD2_Pin,
+                              task_link_lost ? GPIO_PIN_SET : GPIO_PIN_RESET);
+#endif
+            timing_update_cpu_load();
+            if (AudioTaskHandle != NULL) {
+                task_stack_hwm_audio = (uint32_t)uxTaskGetStackHighWaterMark((TaskHandle_t)AudioTaskHandle);
+            }
+            if (LinkTaskHandle != NULL) {
+                task_stack_hwm_link = (uint32_t)uxTaskGetStackHighWaterMark((TaskHandle_t)LinkTaskHandle);
+            }
+            task_stack_hwm_stats = (uint32_t)uxTaskGetStackHighWaterMark(NULL);
+            stats_send();
+        }
+        if (task_demo_mode == DEMO_MODE_NORMAL) {
+            uint32_t left = next - osKernelGetTickCount();
+            osDelay((int32_t)left <= 0 ? 1U : (left > 10U ? 10U : left));
+        } else {
+            /* Never hold a critical section while burning CPU. */
+            uint32_t remaining = next - osKernelGetTickCount();
+            uint32_t ms = remaining > 9U ? 9U : remaining;
+            if (ms > 0U && (int32_t)remaining > 0) {
+                uint32_t start = DWT->CYCCNT;
+                while ((DWT->CYCCNT - start) < ms * 1000U * TIMING_CYCLES_PER_US) {}
+            }
+            osDelay(1U);
         }
     }
 }

@@ -20,6 +20,8 @@ extern volatile uint32_t task_stack_hwm_stats;
 extern volatile uint32_t task_dropped_events;
 extern volatile uint32_t task_uart_rx_faults;
 extern volatile uint8_t task_link_lost;
+extern volatile uint32_t task_good_msgs, task_bad_msgs, task_uart_overruns, task_link_losses;
+extern volatile uint8_t task_active_voices;
 
 /* Create RTOS queues before osKernelStart() (called from main.c RTOS_QUEUES). */
 void tasks_init_queues(void);

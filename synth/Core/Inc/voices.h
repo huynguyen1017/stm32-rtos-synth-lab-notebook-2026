@@ -12,6 +12,8 @@
 
 /* Call once at startup. */
 void voices_init(void);
+/* Read only from AudioTask, after render. */
+uint8_t voices_active_count(void);
 
 /* Start note `key` (0-7) with a 5 ms fade-in.
    - a voice already playing this key fades in again from its current level

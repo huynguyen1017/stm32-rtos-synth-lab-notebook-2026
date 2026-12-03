@@ -206,3 +206,12 @@ void voices_render(uint16_t *out, uint32_t count)
 
     volume_now = volume_target;   /* land exactly on the target (no rounding drift) */
 }
+
+uint8_t voices_active_count(void)
+{
+    uint8_t count = 0U;
+    for (uint32_t i = 0U; i < VOICE_COUNT; i++) {
+        if (voices[i].state != VOICE_FREE) { count++; }
+    }
+    return count;
+}
