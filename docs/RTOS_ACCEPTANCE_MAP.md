@@ -2,6 +2,8 @@
 
 This page connects the team tracker to the measurements and remaining bench work. Ticket states below reflect the shared GitHub tracker on December 3, 2026. The team tracker requires team access; evidence and the current summary are included in this public notebook. A closed ticket means the team closed its tracker item; an open ticket can still have useful evidence already recorded here.
 
+The RTOS lead's work spans two connected parts: physical controller input and PC/UART monitoring, then FreeRTOS scheduling for audio output. The [RTOS lead contribution page](rtos-lead-contribution.md) describes the implementation, recorded controller results, teammate's audio measurements, and the remaining end-to-end check.
+
 ## RTOS work
 
 | Ticket | Tracker | What the evidence shows | Follow-up |
@@ -28,7 +30,7 @@ This page connects the team tracker to the measurements and remaining bench work
 
 ## Controller bench record
 
-The controller bench run confirmed NoteOn and NoteOff events for all eight buttons, recorded 3,003 valid heartbeats, and found no decoder errors during the five-minute capture. The initial run observed 178 volume packets in the range 46–247; a separate follow-up sweep reached both endpoints, 0 and 255. These results describe the controller link capture and do not by themselves verify the synth's audio response or end-to-end latency. See the [controller bench report](measurements/controller-bench-2026-12-02/README.md) and [published wiring-photo index](wiring/progress-2026-12-02/README.md).
+The controller bench run confirmed NoteOn and NoteOff events for all eight buttons, recorded 3,003 valid heartbeats, and found no decoder errors during the five-minute capture. The initial run observed 178 volume packets in the range 46–247; a separate follow-up sweep reached both endpoints, 0 and 255. A guided test also recorded a 5.20-second C4/E4 overlap. The original [physical controller video](measurements/controller-bench-2026-12-02/demo/README.md) is included as supplemental evidence. These controller-side results do not by themselves verify synth audio response or end-to-end latency. See the [controller bench report](measurements/controller-bench-2026-12-02/README.md) and [published wiring-photo index](wiring/progress-2026-12-02/README.md).
 
 ## Reading the evidence
 
