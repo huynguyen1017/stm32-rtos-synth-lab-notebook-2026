@@ -16,7 +16,21 @@ The controller bench report and video document the controller test session. The 
 
 ## Part 2 — FreeRTOS audio and amplifier path
 
-I authored the nine RTOS implementation changes in [team PRs #55–#63](https://github.com/abdul23saboor/engr844_stm32_synth/pulls?q=is%3Apr+55..63); the team merged them into its main branch. They establish the FreeRTOS task structure, interrupt priorities, an `AudioTask` woken by DMA, a `LinkTask` to `AudioTask` event queue, render-time and underrun tracking, CPU-load reporting, interrupt instrumentation, and demo modes. The teammate who tested the stack on his board also recorded the following audio-path evidence in the team project:
+I authored nine RTOS implementation changes, which the team merged into its main branch. They connect the task framework to the audio path and add instrumentation for measuring its behavior:
+
+| PR | Ticket | Merged change |
+|---|---|---|
+| [#55](https://github.com/abdul23saboor/engr844_stm32_synth/pull/55) | T11 | FreeRTOS tasks, TIM7 HAL timebase, and task stack checks |
+| [#56](https://github.com/abdul23saboor/engr844_stm32_synth/pull/56) | T12 | RTOS-safe NVIC priorities and USART2 TX DMA |
+| [#57](https://github.com/abdul23saboor/engr844_stm32_synth/pull/57) | T13 | Audio rendering moved from the DMA interrupt into `AudioTask` |
+| [#58](https://github.com/abdul23saboor/engr844_stm32_synth/pull/58) | T14 | Bounded `LinkTask` to `AudioTask` event queue |
+| [#59](https://github.com/abdul23saboor/engr844_stm32_synth/pull/59) | T15 | DWT cycle timing for audio rendering |
+| [#60](https://github.com/abdul23saboor/engr844_stm32_synth/pull/60) | T16 | Underrun tracking and controlled timing-fault injection |
+| [#61](https://github.com/abdul23saboor/engr844_stm32_synth/pull/61) | T17 | FreeRTOS idle runtime statistics and CPU-load calculation |
+| [#62](https://github.com/abdul23saboor/engr844_stm32_synth/pull/62) | T18 | DMA and USART interrupt timing instrumentation |
+| [#63](https://github.com/abdul23saboor/engr844_stm32_synth/pull/63) | T33 | Busy and Busy + Low Audio demonstration modes |
+
+The teammate who tested the RTOS stack on his board also recorded the following audio-path evidence in the team project:
 
 | Result | Recorded outcome | Evidence and context |
 |---|---:|---|
@@ -27,7 +41,7 @@ I authored the nine RTOS implementation changes in [team PRs #55–#63](https://
 | CPU use | 11.2–27.7% during the observed normal test loop | [T17 results and limits](measurements/cpu-load-results.md) |
 | Underrun tracking | 0 underruns across 396,533 batches in the recorded normal run; injected overload increased the counter | [T16 results and follow-up](measurements/underruns-results.md) |
 
-These measurements show the RTOS audio task, DMA timing, DAC, filter, and amplifier path operating in the team's recorded tests. The render-time and CPU tests used the synth's built-in test sequence, so they do not establish performance under live controller traffic. They are team measurements of the shared RTOS stack, not measurements I made alone.
+In the measured normal run, the stack produced each 1 ms audio batch with a peak render time of about 399 µs, recorded 11.2–27.7% CPU use in the observed test loop, and completed 396,533 batches without an underrun. That is the concrete result the team recorded while exercising the RTOS audio path. The render-time and CPU tests used the synth's built-in test sequence, so they do not establish performance under live controller traffic. These are team measurements of the shared RTOS stack, not measurements I made alone, and the record does not include a before-and-after baseline for claiming a percentage improvement.
 
 ## Shared impact and remaining integration work
 
